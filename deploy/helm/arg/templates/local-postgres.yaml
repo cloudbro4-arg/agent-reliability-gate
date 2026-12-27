@@ -72,7 +72,7 @@ spec:
     - metadata:
         name: data
         labels:
-          {{- include "arg.labels" . | nindent 10 }}
+          {{- include "arg.claimLabels" (dict "root" . "name" "arg-postgres") | nindent 10 }}
       spec:
         accessModes: ["ReadWriteOnce"]
         {{- with $pg.persistence.storageClass }}

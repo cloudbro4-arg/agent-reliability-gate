@@ -783,3 +783,22 @@ def test_web_api_proxy_is_opt_in_and_refuses_network_policy():
     assert {"name": "api-proxy", "mountPath": "/etc/nginx/arg-locations", "readOnly": True} in pod["containers"][0]["volumeMounts"]
     bad = render("--set", "networkPolicy.enabled=true", "--set", "networkPolicy.kubeApiCidr=10.9.9.9/32", values=LOCAL)
     assert bad.returncode != 0 and "web.proxyApi" in bad.stderr
+
+
+def test_chart_version_bump_keeps_immutable_statefulset_fields(tmp_path):
+    # StatefulSet 의 volumeClaimTemplates 는 만든 뒤 바꿀 수 없다. 여기에 차트 버전이 들어가면 다음 버전으로 helm upgrade 가 실패한다.
+    bumped = tmp_path / "arg"
+    shutil.copytree(CHART, bumped)
+    meta = bumped / "Chart.yaml"
+    meta.write_text(re.sub(r"(?m)^version: .*", "version: 9.9.9", meta.read_text(encoding="utf-8")), encoding="utf-8")
+
+    def claims(chart):
+        out = subprocess.run([HELM, "template", "arg", str(chart), "-n", "arg-app", *DIGESTS, "--set", "networkPolicy.enabled=false",
+                              "--set", "observability.prometheus.enabled=true"], capture_output=True, text=True, encoding="utf-8")
+        assert out.returncode == 0, out.stderr
+        return {d["metadata"]["name"]: d["spec"]["volumeClaimTemplates"]
+                for d in yaml.safe_load_all(out.stdout) if d and d["kind"] == "StatefulSet"}
+
+    before = claims(CHART)
+    assert set(before) == {"arg-postgres", "arg-prometheus"}
+    assert claims(bumped) == before
