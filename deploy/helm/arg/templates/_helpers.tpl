@@ -4,6 +4,18 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
+{{/* StatefulSet 의 volumeClaimTemplates 라벨. 이 필드는 만든 뒤 바꿀 수 없어 버전을 넣지 않는다(넣으면 다음 버전 helm upgrade 가 실패한다).
+     이미 있는 StatefulSet 은 그 라벨을 그대로 쓴다(0.1.1 까지의 설치에는 helm.sh/chart 가 들어 있다). helm template 에서는 lookup 이 비어 새 설치로 본다. */}}
+{{- define "arg.claimLabels" -}}
+{{- $sts := lookup "apps/v1" "StatefulSet" .root.Release.Namespace .name -}}
+{{- if $sts -}}
+{{- toYaml (index $sts.spec.volumeClaimTemplates 0).metadata.labels -}}
+{{- else -}}
+app.kubernetes.io/part-of: arg
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+{{- end -}}
+{{- end -}}
+
 {{/* 이미지 참조: digest 가 있으면 repo@digest. 없으면 allowTag=true 일 때만 repo:tag, 아니면 설치를 실패시킨다(배포는 digest 고정). */}}
 {{- define "arg.image" -}}
 {{- $i := .img -}}

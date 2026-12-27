@@ -94,7 +94,7 @@ spec:
     - metadata:
         name: data
         labels:
-          {{- include "arg.labels" . | nindent 10 }}
+          {{- include "arg.claimLabels" (dict "root" . "name" "arg-prometheus") | nindent 10 }}
       spec:
         accessModes: ["ReadWriteOnce"]
         {{- with $p.persistence.storageClass }}
