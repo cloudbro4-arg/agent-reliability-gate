@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import compare as cp
+from .. import dataset_file as df
 from .. import human_queue as hq
 from .. import notify
 from .. import versions as ver
@@ -36,7 +37,7 @@ from .deps import Ctx, get_db, get_principal, project_access
 from .results import slim
 from .rolecomp import accessible_projects_clause, effective_accessors
 from .schemas import (AnnotationQueueIn, ApiKeyIn, ApprovalIn, BudgetIn, ComparisonIn, DatasetIn, DatasetItemIn, DecisionIn,
-                      InvitationAcceptIn, InvitationIn, MemberIn, OutcomeIn, OverrideIn, PolicyCheckIn, PolicyIn, ProjectIn, PromptIn, PromptLabelIn,
+                      DatasetImportIn, DatasetLabelsIn, InvitationAcceptIn, InvitationIn, MemberIn, OutcomeIn, OverrideIn, PolicyCheckIn, PolicyIn, ProjectIn, PromptIn, PromptLabelIn,
                       QueueCompleteIn, QueuePopulateIn, ReviewIn, RunIn, RunResultIn, ScoreConfigIn)
 
 router = APIRouter(prefix="/v1")
@@ -81,6 +82,7 @@ def dataset_out(d: Dataset) -> dict:
     approved_valid = bool(d.approved and d.approved_digest and d.approved_digest == _effective_digest(d))
     return {"id": str(d.id), "name": d.name, "version": d.version, "digest": d.digest, "n_cases": d.n_cases,
             "items_digest": d.items_digest, "source_uri": d.source_uri,
+            "labels": d.labels, "labels_digest": d.labels_digest, "eval_profile": d.eval_profile,
             "approved": d.approved, "approved_valid": approved_valid,
             "approved_by": d.approved_by, "approved_at": _iso(d.approved_at), "approval_evidence": d.approval_evidence}
 
@@ -223,11 +225,100 @@ def list_datasets(ctx: Ctx = Depends(project_access(Role.viewer))):
 def create_dataset(body: DatasetIn, ctx: Ctx = Depends(project_access(Role.evaluator))):
     if ctx.db.scalar(select(Dataset).where(Dataset.project_id == ctx.project.id, Dataset.name == body.name, Dataset.version == body.version)):
         raise HTTPException(409, "같은 이름·버전의 데이터셋이 이미 있다(새 버전을 올려야 한다)")
+    labels = _checked_labels(body.labels) if body.labels is not None else None
     d = Dataset(project_id=ctx.project.id, name=body.name, version=body.version, digest=body.digest, n_cases=body.n_cases,
-                source_uri=body.source_uri, approved=False)
+                source_uri=body.source_uri, approved=False, labels=labels, labels_digest=df.labels_digest(labels) if labels else None,
+                eval_profile=body.eval_profile)
     ctx.db.add(d)
     ctx.db.flush()
     audit.record(ctx.db, ctx.principal.subject, "dataset.create", "dataset", d.id, ctx.project.id, {"name": d.name, "version": d.version, "digest": d.digest})
+    ctx.db.commit()
+    return dataset_out(d)
+
+
+_IMPORT_MAX_BYTES, _IMPORT_MAX_CASES = 5 * 1024 * 1024, 5000
+
+
+def _checked_labels(labels) -> list[str]:
+    try:
+        return df.check_labels(labels)
+    except df.DatasetFileError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/projects/{slug}/datasets/import", status_code=201, tags=["datasets"])
+def import_dataset(body: DatasetImportIn, ctx: Ctx = Depends(project_access(Role.evaluator))):
+    """케이스 JSONL 과 라벨 집합을 올려 데이터셋을 만든다. 지문은 서버가 계산하고, 항상 미승인 상태로 만든다."""
+    if len(body.cases_jsonl.encode("utf-8")) > _IMPORT_MAX_BYTES:
+        raise HTTPException(413, "케이스 파일이 너무 크다(최대 5MB)")
+    labels = _checked_labels(body.labels)
+    try:
+        rows = df.parse_cases(body.cases_jsonl)
+        if not rows:
+            raise df.DatasetFileError("케이스가 없다")
+        if len(rows) > _IMPORT_MAX_CASES:
+            raise HTTPException(413, f"케이스가 너무 많다(최대 {_IMPORT_MAX_CASES}건)")
+        keys = [str(r["id"]) for r in rows]
+        if any(not k or len(k) > 200 for k in keys) or len(set(keys)) != len(keys):
+            raise df.DatasetFileError("케이스 id 는 겹치지 않는 1~200자 문자열이어야 한다")
+        df.check_answers(rows, labels)
+        digest = df.digest_rows(rows)
+    except df.DatasetFileError as e:
+        raise HTTPException(422, str(e))
+    if ctx.db.scalar(select(Dataset).where(Dataset.project_id == ctx.project.id, Dataset.name == body.name, Dataset.version == body.version)):
+        raise HTTPException(409, "같은 이름·버전의 데이터셋이 이미 있다(새 버전을 올려야 한다)")
+    d = Dataset(project_id=ctx.project.id, name=body.name, version=body.version, digest=digest, n_cases=len(rows), approved=False,
+                labels=labels, labels_digest=df.labels_digest(labels), eval_profile=body.eval_profile)
+    ctx.db.add(d)
+    ctx.db.flush()
+    now = _now()
+    items = []
+    for pos, row in enumerate(rows):
+        expected = {k: row[k] for k in ("expected_root_cause", "accept") if k in row}
+        given = {k: v for k, v in row.items() if k not in ("id", "expected_root_cause", "accept")}
+        size = len(json.dumps({"input": given, "expected_output": expected}, ensure_ascii=False).encode("utf-8"))
+        if size > _ITEM_MAX_BYTES:
+            raise HTTPException(422, f"{pos + 1}번째 케이스가 너무 크다(최대 {_ITEM_MAX_BYTES} bytes)")
+        items.append(DatasetItem(dataset_id=d.id, item_key=str(row["id"]), input=given, expected_output=expected,
+                                 meta={"position": pos}, valid_from=now, created_by=ctx.principal.subject))
+    ctx.db.add_all(items)
+    ctx.db.flush()
+    # export.jsonl 로 다시 내보낸 내용이 같은 지문이어야 Job 이 받아들인다
+    again = [{**(it.input or {}), **(it.expected_output or {}), "id": it.item_key} for it in items]
+    if df.digest_rows(again) != digest:
+        ctx.db.rollback()
+        raise HTTPException(422, "저장한 내용을 다시 읽으면 지문이 달라진다(id 는 문자열로 쓴다)")
+    _recompute_items_digest(ctx.db, d)
+    audit.record(ctx.db, ctx.principal.subject, "dataset.import", "dataset", d.id, ctx.project.id,
+                 {"name": d.name, "version": d.version, "digest": digest, "n_cases": len(rows), "labels_digest": d.labels_digest})
+    ctx.db.commit()
+    return dataset_out(d)
+
+
+@router.get("/projects/{slug}/datasets/{dataset_id}", tags=["datasets"])
+def get_dataset(dataset_id: str, ctx: Ctx = Depends(project_access(Role.viewer))):
+    return dataset_out(_get(ctx.db, Dataset, _uuid(dataset_id, "dataset_id"), ctx.project, "데이터셋"))
+
+
+@router.post("/projects/{slug}/datasets/{dataset_id}/labels", tags=["datasets"])
+def set_dataset_labels(dataset_id: str, body: DatasetLabelsIn, ctx: Ctx = Depends(project_access(Role.approver))):
+    """라벨이 없는 기존 데이터셋에 한 번만 등록한다. 승인 당시 라벨을 확인하지 않았으므로 승인을 해제한다."""
+    d = _get(ctx.db, Dataset, _uuid(dataset_id, "dataset_id"), ctx.project, "데이터셋")
+    if d.labels is not None:
+        raise HTTPException(409, "라벨 집합은 바꿀 수 없다. 새 버전의 데이터셋을 만든다")
+    labels = _checked_labels(body.labels)
+    rows = [{"id": it.item_key, **(it.expected_output or {})} for it in _current_items(ctx.db, d.id)]
+    try:
+        df.check_answers(rows, labels)
+    except df.DatasetFileError as e:
+        raise HTTPException(422, str(e))
+    d.labels, d.labels_digest = labels, df.labels_digest(labels)
+    if body.eval_profile:
+        d.eval_profile = body.eval_profile
+    was_approved = d.approved
+    d.approved, d.approved_by, d.approved_at, d.approval_evidence, d.approved_digest = False, None, None, None, None
+    audit.record(ctx.db, ctx.principal.subject, "dataset.labels", "dataset", d.id, ctx.project.id,
+                 {"labels_digest": d.labels_digest, "approval_cleared": bool(was_approved)})
     ctx.db.commit()
     return dataset_out(d)
 
@@ -600,6 +691,9 @@ def _start_run(ctx: Ctx, request: Request, ds: Dataset, policy_id, ref: str, mod
                         api_key_id=uuid.UUID(ctx.principal.api_key_id) if ctx.principal.api_key_id else None)
     ctx.db.add(run)
     ctx.db.flush()
+    if execute and not ds.labels:
+        ctx.db.rollback()
+        raise HTTPException(422, "이 데이터셋에는 라벨 집합이 없다. 데이터셋 화면에서 등록한다")
     if not execute:
         run.status, run.started_at = RunStatus.running, _now()
         audit.record(ctx.db, ctx.principal.subject, action, "run", run.id, ctx.project.id,
@@ -610,6 +704,7 @@ def _start_run(ctx: Ctx, request: Request, ds: Dataset, policy_id, ref: str, mod
                                             repeats=repeats, judge=judge, dataset_name=ds.name, dataset_version=ds.version,
                                             dataset_digest=ds.digest, dataset_source_uri=ds.source_uri, dataset_id=str(ds.id),
                                             prompt_source="registry" if prompt_row else None,
+                                            labels_digest=ds.labels_digest, eval_profile=ds.eval_profile,
                                             cross_judge=_cluster_cross_judge(ctx.db) if _llm_role_set(ctx.db) else None))
         if ex.name != "noop":
             run.status, run.started_at = RunStatus.running, _now()

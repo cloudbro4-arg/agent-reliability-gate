@@ -93,7 +93,8 @@ def main() -> int:
 
     # 2) 데이터셋 등록 + 승인
     st, ds = c.post(f"/projects/{s}/datasets", {"name": dsm["id"], "version": dsm["version"],
-                                                "digest": dsm["digest"], "n_cases": dsm["n_cases"]})
+                                                "digest": dsm["digest"], "n_cases": dsm["n_cases"],
+                                                "labels": json.loads((ROOT / "data" / "ci" / "labels.json").read_text(encoding="utf-8"))})
     if st == 409:
         ds = next(d for d in c.get(f"/projects/{s}/datasets")[1] if d["name"] == dsm["id"] and d["version"] == dsm["version"])
     log(f"데이터셋: {st} id={ds.get('id')}")

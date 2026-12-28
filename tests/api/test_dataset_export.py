@@ -22,7 +22,7 @@ def _upload_items(api, ds_id):
 
 def test_export_reproduces_the_original_file_digest(api, project, tmp_path):
     digest = ac.cases_digest(CASES)
-    ds = api.post("/v1/projects/p1/datasets", json={"name": "ci", "version": "1", "digest": digest, "n_cases": 24}, headers=hdr("alice")).json()
+    ds = api.post("/v1/projects/p1/datasets", json={"name": "ci", "version": "1", "digest": digest, "n_cases": 24, "labels": ["other"]}, headers=hdr("alice")).json()
     _upload_items(api, ds["id"])
     r = api.get(f"/v1/projects/p1/datasets/{ds['id']}/export.jsonl", headers=hdr("bob"))     # viewer can read, like /items
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
@@ -42,7 +42,7 @@ def test_non_member_cannot_export(api, project):
 
 
 def test_cluster_run_without_source_uri_points_the_job_at_the_export(api, project, executor):
-    ds = api.post("/v1/projects/p1/datasets", json={"name": "ci", "version": "1", "digest": ac.cases_digest(CASES), "n_cases": 24},
+    ds = api.post("/v1/projects/p1/datasets", json={"name": "ci", "version": "1", "digest": ac.cases_digest(CASES), "n_cases": 24, "labels": ["other"]},
                   headers=hdr("alice")).json()
     api.post("/v1/projects/p1/runs", json={"dataset_id": ds["id"], "model": "m", "prompt_id": "p"}, headers=hdr("alice"))
     req = executor.submitted[0]

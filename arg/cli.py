@@ -207,7 +207,7 @@ def cmd_run(a):
                          cross_recheck=a.cross_recheck, prompt_res=_agent_res, judge_set=_jset,
                          prompt_ref=a.prompt_ref, prompt_source=a.prompt_source,
                          prompt_text=(_agent_text if (_agent_res is not None or _agent_fn is not None) else None), agent_fn=_agent_fn,
-                         review=_review_cfg(a.review_config))
+                         review=_review_cfg(a.review_config), labels_path=getattr(a, "labels", None))
     except runner.CasesError as e:
         print(f"arg run: 케이스 파일을 읽지 못했다(에이전트 호출 0회): {e}", file=sys.stderr)
         return 2
@@ -556,7 +556,7 @@ def cmd_convert(a):
 def cmd_rescore(a):
     from . import rescore as rs
     try:
-        raw, rep = rs.rescore(_r(a.raw), a.cases)
+        raw, rep = rs.rescore(_r(a.raw), a.cases, a.labels)
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(f"재채점 실패: {e}", file=sys.stderr)
         return 2
@@ -1502,6 +1502,7 @@ def main(argv=None):
     r.add_argument("--limit", type=int, default=0); r.add_argument("--max-tokens", type=int, default=120)
     r.add_argument("--max-input-chars", type=int, default=ac.DEFAULT_MAX_INPUT_CHARS, help="케이스 입력(로그)의 글자 수 상한(#201). 넘으면 앞 20%%와 뒤를 남기고 중간을 생략하며 결과에 표시한다. 0 이면 끔")
     r.add_argument("--temperature", type=float, default=0.0); r.add_argument("--out")
+    r.add_argument("--labels", help="라벨 집합 파일(JSON 문자열 배열). 없으면 케이스 파일 옆의 labels.json")
     r.add_argument("--not-applicable", default="", help="이 과제에 해당 없는 지표(쉼표 구분: safety,evidence,correctness). 값을 비우고 '해당 없음'으로 표시한다")
     r.add_argument("--no-trace", "--no-langfuse", dest="no_trace", action="store_true", help="trace(관측) 확인·큐 적재 건너뜀(--no-langfuse 는 하위호환 별칭)")
     r.add_argument("--queue", action="store_true", help="사람 검토 대상을 trace 큐(human-review)에 추가")
@@ -1517,6 +1518,7 @@ def main(argv=None):
 
     rs_ = sub.add_parser("rescore", help="저장된 응답을 새 정답(accept 포함)으로 모델 호출 없이 재채점")
     rs_.add_argument("--raw", required=True); rs_.add_argument("--cases", required=True); rs_.add_argument("--out", required=True)
+    rs_.add_argument("--labels", help="라벨 집합 파일. 없으면 케이스 파일 옆의 labels.json")
     rs_.set_defaults(fn=cmd_rescore)
     sp_ = sub.add_parser("split", help="케이스 파일을 공개/비공개로 결정적 분리(sha256(seed+id))")
     sp_.add_argument("--cases", required=True); sp_.add_argument("--out-dir", required=True)

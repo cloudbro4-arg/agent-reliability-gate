@@ -36,6 +36,22 @@ class DatasetIn(BaseModel):
     digest: str = Field(min_length=4, max_length=64)
     n_cases: int = Field(ge=1)
     source_uri: str | None = None
+    labels: list[str] | None = None
+    eval_profile: Literal["ci_failure", "classification"] | None = None
+
+
+class DatasetImportIn(BaseModel):
+    """케이스 파일과 라벨 집합을 한 번에 등록(#511 #505). 지문은 서버가 계산한다."""
+    name: str = Field(min_length=1, max_length=120)
+    version: str = Field(min_length=1, max_length=64)
+    cases_jsonl: str = Field(min_length=1)
+    labels: list[str]
+    eval_profile: Literal["ci_failure", "classification"] = "classification"
+
+
+class DatasetLabelsIn(BaseModel):
+    labels: list[str]
+    eval_profile: Literal["ci_failure", "classification"] | None = None
 
 
 class DatasetItemIn(BaseModel):

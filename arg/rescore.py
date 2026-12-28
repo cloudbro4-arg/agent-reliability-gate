@@ -18,14 +18,12 @@ import time
 from . import common as ac
 
 
-def rescore(raw: dict, cases_path) -> tuple[dict, dict]:
+def rescore(raw: dict, cases_path, labels_path=None) -> tuple[dict, dict]:
     """(새 raw, 보고) 를 돌려준다. 원본 raw 는 바꾸지 않는다."""
-    from .runner import load_cases, load_labels   # runner 는 deepeval 을 import 하지 않는 함수만 쓴다
+    from .runner import check_answers, load_cases, load_labels   # runner 는 deepeval 을 import 하지 않는 함수만 쓴다
     cases = load_cases(cases_path)
-    labels = load_labels(cases_path)
-    bad = [(c["id"], a) for c in cases for a in (c.get("accept") or []) if a not in labels]
-    if bad:
-        raise ValueError(f"accept 의 라벨이 labels.json 에 없다: {bad[:5]}")
+    labels = load_labels(cases_path, labels_path)
+    check_answers(cases, labels)
     by_id = {c["id"]: c for c in cases}
     out = copy.deepcopy(raw)
     old_cfg = raw["config"]

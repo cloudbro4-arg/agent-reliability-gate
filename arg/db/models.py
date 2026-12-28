@@ -390,6 +390,9 @@ class Dataset(Stamped, Base):
     items_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)   # DatasetItem 집합 재계산 지문(#58)
     n_cases: Mapped[int] = mapped_column(Integer)
     source_uri: Mapped[str | None] = mapped_column(Text, nullable=True)
+    labels: Mapped[list | None] = mapped_column(JSON, nullable=True)      # 라벨 집합(#511). 만든 뒤에는 바꾸지 않는다
+    labels_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    eval_profile: Mapped[str | None] = mapped_column(String(30), nullable=True)   # ci_failure | classification
     approved: Mapped[bool] = mapped_column(Boolean, default=False)
     approved_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

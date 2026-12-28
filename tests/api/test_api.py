@@ -11,7 +11,7 @@ def policy_spec(**over):
 
 
 def make_dataset(api, token="alice", digest="34eb73a8222d0f9f", name="ci", version="1"):
-    r = api.post("/v1/projects/p1/datasets", json={"name": name, "version": version, "digest": digest, "n_cases": 24}, headers=hdr(token))
+    r = api.post("/v1/projects/p1/datasets", json={"name": name, "version": version, "digest": digest, "n_cases": 24, "labels": ["other"]}, headers=hdr(token))
     assert r.status_code == 201, r.text
     return r.json()
 

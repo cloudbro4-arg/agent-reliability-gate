@@ -167,6 +167,23 @@ def fetch_prompt_version(api_url: str, token: str, project: str, ref: str, dest_
     return safe, digest
 
 
+def fetch_labels(api_url: str, token: str, project: str, dataset_id: str, expected_digest: str, dest: pathlib.Path) -> None:
+    """이 실행의 데이터셋 라벨 집합을 받아 dest 에 쓴다(토큰은 이 주소에만, 리디렉션·프록시 없음). 지문이 다르면 JobError."""
+    from . import dataset_file as df
+    url = (f"{api_url.rstrip('/')}/v1/projects/{urllib.parse.quote(project, safe='')}/datasets/"
+           f"{urllib.parse.quote(dataset_id, safe='')}")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    req = urllib.request.Request(url, headers={"User-Agent": "arg-job", "Authorization": f"Bearer {token}"})
+    try:
+        with _open(opener.open, req, timeout=60) as r:
+            labels = df.check_labels(json.loads(r.read(1024 * 1024).decode("utf-8")).get("labels"))
+    except (urllib.error.URLError, TimeoutError, ValueError, AttributeError) as e:
+        raise JobError(f"데이터셋의 라벨 집합을 읽지 못했다: {type(e).__name__}")
+    if df.labels_digest(labels) != expected_digest:
+        raise JobError("라벨 집합의 지문이 실행을 만들 때의 값과 다르다")
+    dest.write_text(json.dumps(labels, ensure_ascii=False), encoding="utf-8")
+
+
 def upload(api_url: str, token: str, project: str, run_id: str, body: dict, timeout: int = 60) -> int:
     url = f"{api_url.rstrip('/')}/v1/projects/{project}/runs/{run_id}/result"
     req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
@@ -202,6 +219,10 @@ def main(argv: list[str] | None = None) -> int:
         safe = re.sub(r"[^A-Za-z0-9._-]+", "_", _env("ARG_DATASET_NAME"))[:100].strip("._")
         if safe:
             cases = cases.rename(cases.with_name(f"{safe}.jsonl"))
+        labels_digest = _env("ARG_LABELS_DIGEST")
+        if not labels_digest or not ds_id:
+            raise JobError("이 데이터셋에는 라벨 집합이 없다(ARG_LABELS_DIGEST). 데이터셋 화면에서 등록한다")
+        fetch_labels(api_url, token, project, ds_id, labels_digest, work / "labels.json")
         out_dir.mkdir(parents=True, exist_ok=True)
         out = out_dir / f"{run_id}.json"
         judge = _env("ARG_JUDGE", "none")
@@ -218,6 +239,9 @@ def main(argv: list[str] | None = None) -> int:
                 "--temperature", _env("ARG_TEMPERATURE", "0.0"), "--out", str(out), "--flush-wait", _env("ARG_FLUSH_WAIT", "15")]
         if prompts_dir_arg:
             argv += ["--prompts-dir", prompts_dir_arg]
+        argv += ["--labels", str(work / "labels.json")]
+        if _env("ARG_EVAL_PROFILE") == "classification":      # 분류 과제: 조치·근거 인용이 없으므로 해당 지표를 비운다(#513)
+            argv += ["--not-applicable", "safety" if judge != "none" else "safety,evidence"]
         if judge == "none":
             argv += ["--cross-judge", "none"]
         elif _env("ARG_CROSS_JUDGE"):

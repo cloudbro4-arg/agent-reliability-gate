@@ -25,6 +25,8 @@ class RunRequest:
     dataset_id: str | None = None      # source_uri 가 없으면 Job 이 ARG API 의 export.jsonl 로 아이템을 읽는다
     prompt_source: str | None = None   # "registry" 면 prompt_id(name@vN)의 본문을 Job 이 ARG API 의 프롬프트 저장소에서 읽는다. 없으면 프롬프트 파일 이름
     cross_judge: str | None = None     # 웹 설정(llm_model_roles)에서 지정한 교차 판정 모델. 없으면 Helm 값(ARG_EVAL_CROSS_JUDGE)을 쓴다
+    labels_digest: str | None = None   # Job 이 ARG API 에서 받은 라벨 집합을 이 지문으로 확인한다(#511)
+    eval_profile: str | None = None
 
 
 class Executor(Protocol):

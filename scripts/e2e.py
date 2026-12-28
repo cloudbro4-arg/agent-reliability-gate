@@ -72,7 +72,8 @@ def main() -> int:
     base = with_safety(json.loads((FX / "base.json").read_text(encoding="utf-8")))
     head = with_safety(json.loads((FX / "head.json").read_text(encoding="utf-8")))
     dsm = base["run"]["dataset"]
-    st, ds = call(api, tok["eval"], "POST", f"/projects/{s}/datasets", {"name": dsm["id"], "version": dsm["version"], "digest": dsm["digest"], "n_cases": dsm["n_cases"]})
+    st, ds = call(api, tok["eval"], "POST", f"/projects/{s}/datasets", {"name": dsm["id"], "version": dsm["version"], "digest": dsm["digest"], "n_cases": dsm["n_cases"],
+                                                                     "labels": json.loads((ROOT / "data" / "ci" / "labels.json").read_text(encoding="utf-8"))})
     check("데이터셋 등록(미승인)", st == 201 and ds["approved"] is False, str(st))
     spec = yaml.safe_load((ROOT / "policies" / "default.yaml").read_text(encoding="utf-8"))
     st, po = call(api, tok["eval"], "POST", f"/projects/{s}/policies", {"spec": spec, "git_ref": "policies/default.yaml"})
