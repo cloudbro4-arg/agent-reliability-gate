@@ -32,6 +32,9 @@ export function segments(points: TrendPoint[], key: 'correctness' | 'tokens' | '
   return out
 }
 
+// 1건 비용처럼 작은 값이 0 으로 보이지 않게 유효 숫자로 적는다
+const axis = (v: number) => (v !== 0 && Math.abs(v) < 0.01 ? v.toPrecision(2) : num(v))
+
 function Trend({ points, metric, label }: { points: TrendPoint[]; metric: 'correctness' | 'tokens' | 'cost'; label: string }) {
   const segs = segments(points, metric)
   const values = segs.flat().map(([, v]) => v)
@@ -41,7 +44,7 @@ function Trend({ points, metric, label }: { points: TrendPoint[]; metric: 'corre
   const y = (v: number) => 70 - ((v - min) / span) * 60
   return (
     <figure className="trend">
-      <figcaption>{label} {num(min)} ~ {num(max)}</figcaption>
+      <figcaption>{label} {axis(min)} ~ {axis(max)}</figcaption>
       <svg viewBox="0 0 300 80" role="img" aria-label={`${label} 추세 ${values.length}점`}>
         {segs.map((s, k) => <g key={k}>
           <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={s.map(([i, v]) => `${x(i)},${y(v)}`).join(' ')} />

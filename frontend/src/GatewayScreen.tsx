@@ -158,7 +158,7 @@ function NewKey({ slug, status, onDone }: { slug: string; status: GatewayStatus;
         {msg && <p role="alert" className="muted">{msg}</p>}
       </form>
       {issued && (
-        <div role="status">
+        <div role="status" className="gw-issued">
           <p><strong>이 키는 지금만 보입니다.</strong> 화면을 닫으면 다시 볼 수 없습니다.</p>
           <pre>{issued.key}</pre>
           <p className="note">Claude Code 설정 예시(PowerShell)</p>

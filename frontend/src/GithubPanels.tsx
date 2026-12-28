@@ -41,7 +41,7 @@ export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role
         {platformAdmin && <p className="note">연결을 바꾸면 이후 결과부터 적용합니다.</p>}
         {msg && <p role="alert" className="muted">{msg}</p>}
       </Panel>
-      {role === 'admin' && mine.length > 0 && <SetupPr slug={slug} repos={mine} />}
+      {role === 'admin' && configured && mine.length > 0 && <SetupPr slug={slug} repos={mine} />}
       {failures.length > 0 && (
         <Panel title="CI 실패 분류" id="gh-failures" flush>
           <table className="ds-table">
