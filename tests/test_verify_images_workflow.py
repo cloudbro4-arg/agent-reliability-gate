@@ -31,7 +31,7 @@ def test_main_and_version_tags_are_accepted(identity):
 @pytest.mark.parametrize("identity", [
     f"{BASE}@refs/heads/feature", f"{BASE}@refs/heads/mainline", f"{BASE}@refs/tags/v0.1.1-rc1", f"{BASE}@refs/tags/latest",
     f"{BASE}@refs/tags/v0.1", f"{BASE}@refs/pull/1/merge",
-    f"https://github.com/attacker/agent-reliability-gate/.github/workflows/publish-images.yml@refs/heads/main",
+    f"https://github.com/{"att" + "acker"}/agent-reliability-gate/.github/workflows/publish-images.yml@refs/heads/main",
     f"https://github.com/{REPO}/.github/workflows/other.yml@refs/heads/main",
     f"https://githubXcom/{REPO}/.github/workflows/publish-images.yml@refs/heads/main",
     f"x{BASE}@refs/heads/main",

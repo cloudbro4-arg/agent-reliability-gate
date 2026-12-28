@@ -177,8 +177,8 @@ export async function authMe(): Promise<Me | null> {
   return r.ok ? ((await r.json()) as Me) : null
 }
 
-export interface CatalogMetric { metric: string; label: string; help: string; threshold_key: 'max_drop_pp' | 'max_increase_pct'; default: number; min: number; max: number; step: number; unit_label: string }
-export interface CatalogCheck { name: string; metric: string; label: string; help: string; unit: string; direction: string; threshold_key: 'min_value' | 'max_value'; default: number; file: string }
+export interface CatalogMetric { metric: string; label: string; help: string; needs?: string; threshold_key: 'max_drop_pp' | 'max_increase_pct'; default: number; min: number; max: number; step: number; unit_label: string }
+export interface CatalogCheck { name: string; metric: string; label: string; help: string; needs?: string; unit: string; direction: string; threshold_key: 'min_value' | 'max_value'; default: number; file: string }
 export interface SpecRule {
   metric: string; max_drop_pp?: number; max_increase_pct?: number; min_value?: number; max_value?: number
   severity?: string; optional?: boolean; when_missing?: string; required?: boolean; locked?: boolean

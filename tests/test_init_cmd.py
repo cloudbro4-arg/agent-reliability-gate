@@ -161,8 +161,14 @@ def test_starter_workflow_matches_the_template():
 
 
 def test_wheel_contains_starter_files(tmp_path):
-    p = subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "-w", str(tmp_path), str(ROOT)],
-                       capture_output=True, text=True, timeout=600)
+    import shutil
+    had_build = (ROOT / "build").exists()
+    try:
+        p = subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "-w", str(tmp_path), str(ROOT)],
+                           capture_output=True, text=True, timeout=600)
+    finally:
+        if not had_build:      # pip 이 소스 폴더에 만드는 build/ 를 치운다
+            shutil.rmtree(ROOT / "build", ignore_errors=True)
     if p.returncode != 0:
         pytest.skip("이 환경에서는 wheel 을 만들 수 없다: " + p.stderr[-300:])
     import zipfile

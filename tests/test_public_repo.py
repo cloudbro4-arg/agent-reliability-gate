@@ -36,7 +36,7 @@ def test_user_template_compare_and_gate_step_reaches_a_decision(tmp_path):
         shutil.copy(ROOT / f"tests/fixtures/{ref}.json", tmp_path / f"out/{ref}.json")
     shutil.copy(ROOT / "policies/default.yaml", tmp_path / "base/policies/default.yaml")
     script = f'arg() {{ "{sys.executable}" -m arg.cli "$@"; }}\n' + script
-    r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
+    r = subprocess.run([shutil.which("bash") or "bash", "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
                        env={"PYTHONPATH": str(ROOT), "PYTHONUTF8": "1", "PATH": "/usr/bin:/bin"})
     assert "ARG release 결정: FAIL" in r.stdout, r.stdout[-500:] + r.stderr[-500:]
     assert r.returncode == 1
