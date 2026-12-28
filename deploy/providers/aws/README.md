@@ -1,4 +1,8 @@
-# AWS (📝 템플릿, 미검증)
+# AWS
+
+- **EC2 1대 (체험·검증용)**: [single-server.yaml](single-server.yaml) 을 CloudFormation 으로 띄운다. 절차와 확인 범위: [docs/cloud/aws.md](../../../docs/cloud/aws.md). AWS 에서 실제로 띄워 보지는 않았다.
+
+## 관리형 EKS + RDS (📝 템플릿, 미검증)
 
 - 구성(예정): EKS 또는 EC2 위 K3s + **Amazon RDS for PostgreSQL 17**(최소 사양: `db.t4g.micro`, gp3 20 GiB, Single-AZ, 자동 백업, 삭제 보호).
 - 값: [values.yaml](values.yaml) — 외부 DB Secret `arg-db-external`, digest 고정 이미지, NetworkPolicy 켬.

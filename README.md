@@ -8,12 +8,15 @@
 
 ## 바로 써 보기
 
+전체 흐름(평가, PR 결과, 차단, 웹에서 하는 일, 아직 안 되는 것)은 [how-it-works.md](docs/how-it-works.md) 를 먼저 읽는다.
+
 | 하고 싶은 일 | 필요한 것 | 안내 |
 |---|---|---|
 | **명령줄로 비교·판정** (1분, 모델 호출 없음) | Python 3.12 | 아래 명령, [quickstart-cli.md](docs/quickstart-cli.md) |
 | **웹 콘솔까지 한 줄로 체험** | Docker, Python 3 | `python scripts/try_it.py`, [demo.md](docs/demo.md) |
 | **내 저장소 PR 에 붙이기** | GitHub Actions | PR 점검 [예제](examples/github-actions/arg-pr-check.yml), 회귀 평가 [템플릿](templates/workflows/arg-pr-eval-entry.yml) |
 | **서버 1대에 올리기** (HTTPS 포함) | 리눅스 서버 2 vCPU·4 GB | [cloud/quickstart.md](docs/cloud/quickstart.md) |
+| **AWS 에 올리기** (EC2 1대, 명령 한 번) | AWS 계정 | [cloud/aws.md](docs/cloud/aws.md) (AWS 실배포는 미확인) |
 | 노트북 Kubernetes·다른 클라우드 | Helm | [local.md](docs/local.md), [cloud/](docs/cloud/README.md) |
 
 ```bash
