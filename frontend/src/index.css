@@ -383,6 +383,7 @@ button { cursor: pointer; }
 .panel-aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--muted); }
 .panel-body { padding: 14px 16px; flex: 1; min-width: 0; }
 .panel.flush .panel-body { padding: 0; }
+.panel.flush .calls-note { padding: 8px 16px; margin: 0; }
 .panel .panel-body table { border: 0; border-radius: 0; box-shadow: none; }
 .panel .panel-body .scroll { margin: 0; }
 .cases-panel .panel-body > section > h2 { margin: 0 0 10px; padding: 0; border: 0; font-size: 1rem; font-weight: 700; }
