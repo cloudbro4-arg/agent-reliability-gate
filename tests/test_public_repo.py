@@ -29,7 +29,7 @@ def test_pull_request_jobs_never_use_a_self_hosted_runner():
 
 def test_user_template_compare_and_gate_step_reaches_a_decision(tmp_path):
     wf = yaml.safe_load((ROOT / "templates/workflows/arg-pr-eval-entry.yml").read_text(encoding="utf-8"))
-    script = next(s["run"] for s in wf["jobs"]["eval"]["steps"] if s.get("name") == "compare and gate")
+    script = next(s["run"] for s in wf["jobs"]["gate"]["steps"] if s.get("name") == "compare and gate")
     (tmp_path / "out").mkdir()
     (tmp_path / "base/policies").mkdir(parents=True)
     for ref in ("base", "head"):

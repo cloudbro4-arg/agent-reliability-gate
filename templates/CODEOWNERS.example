@@ -4,3 +4,6 @@
 /policies/**   @your-org/quality-approvers
 /checks/**     @your-org/quality-approvers
 /scenarios/**  @your-org/quality-approvers
+/rubrics/**    @your-org/quality-approvers
+/cases/**      @your-org/quality-approvers
+/.github/workflows/**  @your-org/quality-approvers

@@ -105,6 +105,17 @@ def _review_cfg(path):
     return d
 
 
+def cmd_pr_comment(a):
+    from . import github_status as gs
+    _stdout()
+    try:
+        body = pathlib.Path(a.body_file).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"arg pr-comment: {e}", file=sys.stderr)
+        return 2
+    return gs.post_comment(a.repo, a.pr, body, a.marker, strict=a.strict)
+
+
 def cmd_init(a):
     from . import init_cmd
     _stdout()
@@ -1429,6 +1440,11 @@ def main(argv=None):
     sg.add_argument("--ids", help="감사 대상 id 목록 CSV(id 열). 없으면 전체")
     sg.add_argument("--out", required=True, help="출력(.csv 또는 .json)")
     sg.set_defaults(fn=cmd_datasets_suggest)
+    prc = sub.add_parser("pr-comment", help="PR 에 판정 코멘트를 만들거나 갱신한다(gh CLI 와 GH_TOKEN 필요)")
+    prc.add_argument("--repo", required=True); prc.add_argument("--pr", type=int, required=True)
+    prc.add_argument("--body-file", required=True); prc.add_argument("--marker", default="<!-- arg-pr-eval -->")
+    prc.add_argument("--strict", action="store_true", help="게시 실패를 종료 코드 1 로")
+    prc.set_defaults(fn=cmd_pr_comment)
     ini = sub.add_parser("init", help="내 저장소에 케이스, 시작 정책, PR 평가 워크플로를 만든다(있는 파일은 덮어쓰지 않는다). 제공사 키 설정은 `arg setup`")
     ini.add_argument("--dir", default=".", help="대상 저장소 폴더")
     ini.add_argument("--task", choices=("classification", "summary", "tool-agent"), default="classification")

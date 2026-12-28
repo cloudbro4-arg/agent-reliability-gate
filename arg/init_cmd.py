@@ -16,6 +16,16 @@ class InitError(ValueError):
     pass
 
 
+def package_version() -> str:
+    """워크플로가 고정해 설치할 태그의 버전. 설치 정보가 없으면 템플릿의 값을 그대로 둔다."""
+    from importlib import metadata
+    try:
+        return metadata.version("arg-gate")
+    except metadata.PackageNotFoundError:
+        m = re.search(r"agent-reliability-gate\.git@v([0-9][0-9.]*)", (_STARTER / "common" / "workflow.yml").read_text(encoding="utf-8"))
+        return m.group(1)
+
+
 def plan(task: str, entry: str | None, max_run_tokens: int | None) -> list[tuple[str, str]]:
     """만들 (상대 경로, 내용) 목록. 파일을 쓰지 않는다."""
     if task not in TASKS:
@@ -34,6 +44,7 @@ def plan(task: str, entry: str | None, max_run_tokens: int | None) -> list[tuple
         policy = policy.replace("# budget:\n#   max_run_tokens: 200000\n#   severity: fail\n",
                                 f"budget:\n  max_run_tokens: {max_run_tokens}\n  severity: fail\n")
     workflow = read(_STARTER / "common" / "workflow.yml")
+    workflow = re.sub(r"(agent-reliability-gate\.git@)v[0-9][0-9.]*", lambda m: m.group(1) + "v" + package_version(), workflow)
     if entry:
         workflow = workflow.replace("ENTRY: myapp.classify:run", f"ENTRY: {entry}")
     workflow = workflow.replace('NOT_APPLICABLE: ""', f'NOT_APPLICABLE: "{NOT_APPLICABLE[task]}"')
