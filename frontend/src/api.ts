@@ -22,6 +22,10 @@ export interface TrendPoint {
   at: string; pr_number: number | null; decision: string | null; correctness: number | null; tokens: number | null; cost: number | null
   dataset_digest: string | null; policy_version: string | null
 }
+export interface GithubRepoRow { id: string; full_name: string; private: boolean; active: boolean; project: string | null; setup_pr_number: number | null }
+export interface FailureRow { id: string; repo: string; pr_number: number | null; job_name: string; label: string | null; status: string; evidence: string; human_review_needed: boolean; created_at: string | null }
+export interface SetupBody { repository_id: string; dataset_id: string; policy_id: string; entry: string; confirm_public_cases: boolean }
+export interface SetupPreview { repo: string; public: boolean; files: { path: string; content: string; truncated: boolean }[] }
 export interface PromptRow { id: string; name: string; version: number; body: string }
 export interface PolicyRow {
   spec?: unknown; id: string; name: string; version: string; thresholds_approved: boolean; thresholds_approved_by: string | null }
@@ -221,6 +225,12 @@ export const api = {
   pullRequest: (s: string, repo: string, pr: number) =>
     call<{ history: PullRequestRow[] }>('GET', `${p(s)}/pull-requests/detail?repo=${encodeURIComponent(repo)}&pr=${pr}`),
   repositoryTrend: (s: string, repo: string) => call<{ points: TrendPoint[] }>('GET', `${p(s)}/repository-trend?repo=${encodeURIComponent(repo)}`),
+  githubRepositories: () => call<{ configured: boolean; repositories: GithubRepoRow[] }>('GET', '/github/repositories'),
+  linkRepository: (id: string, project: string | null) => call<GithubRepoRow>('PUT', `/github/repositories/${id}/project`, { project }),
+  syncRepositories: () => call<{ count: number; errors: string[] }>('POST', '/github/repositories/sync'),
+  githubFailures: (s: string) => call<FailureRow[]>('GET', `${p(s)}/github/failures`),
+  previewSetupPr: (s: string, body: SetupBody) => call<SetupPreview>('POST', `${p(s)}/github/setup-pr/preview`, body),
+  createSetupPr: (s: string, body: SetupBody) => call<{ number: number; url: string; created: boolean }>('POST', `${p(s)}/github/setup-pr`, body),
   prompts: (s: string) => call<PromptRow[]>('GET', `${p(s)}/prompts`),
   createPrompt: (s: string, name: string, body: string) => call<PromptRow>('POST', `${p(s)}/prompts`, { name, body }),
   datasets: (s: string) => call<DatasetRow[]>('GET', `${p(s)}/datasets`),

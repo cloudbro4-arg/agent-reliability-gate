@@ -24,4 +24,16 @@ describe('RepositoriesScreen', () => {
     render(<RepositoriesScreen slug="p1" />)
     await waitFor(() => expect(screen.getByRole('heading', { name: '기록 없음' })).toBeInTheDocument())
   })
+
+  it('GitHub App 설정이 없으면 설정 방법만 보여 주고, 설정돼 있으면 관리자만 연결 버튼을 본다', async () => {
+    const repo = { id: 'r1', full_name: 'o/r', private: true, active: true, project: null, setup_pr_number: null }
+    let configured = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/github/repositories') ? { configured, repositories: configured ? [repo] : [] } : []) })))
+    const first = render(<RepositoriesScreen slug="p1" />)
+    await waitFor(() => expect(screen.getByText(/GitHub App 설정이 없습니다/)).toBeInTheDocument())
+    first.unmount()
+    configured = true
+    render(<RepositoriesScreen slug="p1" role="admin" platformAdmin />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '이 프로젝트에 연결' })).toBeInTheDocument())
+  })
 })

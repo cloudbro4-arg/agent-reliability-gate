@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { PullRequestRow, RepositoryRow, TrendPoint } from './api'
+import { GithubPanels } from './GithubPanels'
 import { EmptyLine, KpiCard, KpiGrid, PageHeader, Panel, Split } from './layout'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -52,7 +53,7 @@ function Trend({ points, metric, label }: { points: TrendPoint[]; metric: 'corre
 }
 
 /** 저장소·PR 별 판정 기록(#516). */
-export function RepositoriesScreen({ slug }: { slug: string }) {
+export function RepositoriesScreen({ slug, role = 'viewer', platformAdmin = false }: { slug: string; role?: string; platformAdmin?: boolean }) {
   const params = new URLSearchParams(window.location.search)
   const [repos, setRepos] = useState<RepositoryRow[] | null>(null)
   const [repo, setRepo] = useState(params.get('repo') ?? '')
@@ -129,6 +130,7 @@ export function RepositoriesScreen({ slug }: { slug: string }) {
           </Panel>
         </Split>
       </>}
+      <GithubPanels slug={slug} role={role} platformAdmin={platformAdmin} />
     </div>
   )
 }

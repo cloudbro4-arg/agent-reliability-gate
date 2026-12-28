@@ -970,7 +970,7 @@ export default function ApiApp() {
           {slug && (
             <section aria-label={TAB_TITLE[tab]}>
               {tab === 'dashboard' && <Dashboard slug={slug} onGo={setTab} />}
-              {tab === 'repositories' && <RepositoriesScreen slug={slug} />}
+              {tab === 'repositories' && <RepositoriesScreen slug={slug} role={role} platformAdmin={platformAdmin} />}
               {tab === 'datasets' && <DatasetsScreen slug={slug} role={role} />}
               {tab === 'prompts' && <PromptsScreen slug={slug} role={role} />}
               {tab === 'comparisons' && <Comparisons slug={slug} role={role} cmps={cmps} cmpId={cmpId} setCmpId={setCmpId} />}
