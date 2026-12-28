@@ -1,0 +1,7 @@
+# 출력이 지켜야 할 조건. 한 문장에 조건 하나. 팀의 기준으로 바꾼다.
+version: 1
+name: summary-rules
+criteria:
+  - {id: short, text: "요약은 2문장 이하다"}
+  - {id: no_new_facts, text: "입력에 없는 수치나 사실을 만들지 않는다"}
+  - {id: no_advice, text: "요청하지 않은 조언을 덧붙이지 않는다"}

@@ -119,6 +119,10 @@ def _num(v) -> str:
     return "—" if v is None else f"{v:.4g}"
 
 
+def _side(row: dict, key: str) -> str:
+    return "해당 없음" if row.get("not_applicable") else _num(row.get(key))
+
+
 def _change(row: dict) -> str:
     ch = row.get("change")
     return "—" if ch is None else f"{ch:+.2f}{_UNIT.get(row.get('change_kind'), '')}"
@@ -154,11 +158,11 @@ def markdown(res: dict, api_url: str, project: str, base_sha: str, head_sha: str
         for k in _ROWS:
             r = rows.get(k)
             if r:
-                L.append(f"| {k} | {_num(r.get('base'))} | {_num(r.get('head'))} | {_change(r)} | {_noise(r)} |")
+                L.append(f"| {k} | {_side(r, 'base')} | {_side(r, 'head')} | {_change(r)} | {_noise(r)} |")
         for r in res["comparison"]["delta"]:
             if r.get("declared"):
                 nm = (r.get("n_not_measured") or {}).get("head")
-                L.append(f"| {r['name']} (평가 템플릿) | {_num(r.get('base'))} | {_num(r.get('head'))} | {_change(r)} | 절대 기준" + (f", 미측정 {nm}건" if nm else "") + " |")
+                L.append(f"| {r['name']} (평가 템플릿) | {_side(r, 'base')} | {_side(r, 'head')} | {_change(r)} | 절대 기준" + (f", 미측정 {nm}건" if nm else "") + " |")
     jr = res.get("judge_reliability")
     if jr:
         L += ["", judge_line(jr)]

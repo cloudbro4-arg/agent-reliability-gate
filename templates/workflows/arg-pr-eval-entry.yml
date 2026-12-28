@@ -17,6 +17,8 @@ jobs:
       ARG_GATEWAY_URL: ${{ vars.ARG_GATEWAY_URL }}
       ARG_GATEWAY_KEY: ${{ secrets.ARG_GATEWAY_KEY }}
       ENTRY: myapp.classify:run          # 내 함수 `def run(log: str) -> str`
+      NOT_APPLICABLE: ""                 # 과제에 해당 없는 지표: safety,evidence,correctness
+      ARG_JUDGE_MODEL: ${{ vars.ARG_JUDGE_MODEL }}   # rubrics/ 를 쓰는 과제만 필요
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ github.event.pull_request.base.sha }}", path: base}
@@ -27,10 +29,21 @@ jobs:
       - run: pip install "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git"
       - name: base
         working-directory: base
-        run: arg run --ref base --entry "$ENTRY" --cases ../head/cases/cases.jsonl --judge none --cross-judge none --repeats 3 --no-trace --out ../out/base.json
+        run: arg run --ref base --entry "$ENTRY" --cases ../head/cases/cases.jsonl --judge none --cross-judge none --repeats 3 --no-trace --not-applicable "$NOT_APPLICABLE" --out ../out/base.json
       - name: head
         working-directory: head
-        run: arg run --ref head --entry "$ENTRY" --cases cases/cases.jsonl --judge none --cross-judge none --repeats 3 --no-trace --out ../out/head.json
+        run: arg run --ref head --entry "$ENTRY" --cases cases/cases.jsonl --judge none --cross-judge none --repeats 3 --no-trace --not-applicable "$NOT_APPLICABLE" --out ../out/head.json
+      # 판정 기준과 평가 템플릿도 정책처럼 base 에서 읽는다
+      - name: rubric and checks
+        run: |
+          for side in base head; do
+            for r in base/rubrics/*.yaml; do
+              [ -e "$r" ] || continue
+              arg rubric "out/$side.json" --rubric "$r" --inputs head/cases/cases.jsonl --judge "$ARG_JUDGE_MODEL" --yes --out "out/$side.json"
+            done
+            checks=$(ls base/checks/*.yaml 2>/dev/null || true)
+            if [ -n "$checks" ]; then arg checks apply "out/$side.json" --check $checks; fi
+          done
       - name: compare and gate
         run: |
           arg compare out/base.json out/head.json --out-dir out --name comparison

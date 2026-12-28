@@ -31,10 +31,11 @@ github-app = ["cryptography>=42"]
 arg = "arg.cli:main"
 
 [tool.setuptools]
-packages = ["arg", "arg.datasets", "arg.api", "arg.db", "arg.adapters", "arg.gen", "arg.prompts", "arg.tree", "arg.sdk", "arg.github_app", "arg.llm"]
+packages = ["arg", "arg.datasets", "arg.api", "arg.db", "arg.adapters", "arg.gen", "arg.prompts", "arg.tree", "arg.sdk", "arg.github_app", "arg.llm", "arg.starter"]
 
 [tool.setuptools.package-data]
 arg = ["schema/*.json", "*.json", "*.yaml", "prompts/templates/*.txt"]
+"arg.starter" = ["*/*.yaml", "*/*.yml", "*/*.json", "*/*.jsonl", "*/*/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

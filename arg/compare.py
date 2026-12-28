@@ -141,8 +141,11 @@ def delta_row(name, bm, hm, n_cases, floor_ok: bool = True):
     """floor_ok=False 면 품질 지표에 케이스 1건 하한을 쓰지 않는다(반복으로 흔들림이 아님이 드러난 경우, stable_flips 참고)."""
     base, head = (bm or {}).get("mean"), (hm or {}).get("mean")
     if base is None or head is None:
-        return {"name": name, "base": base, "head": head, "change": None, "change_kind": "abs", "within_noise": None,
-                "noise_status": "unknown"}
+        row = {"name": name, "base": base, "head": head, "change": None, "change_kind": "abs", "within_noise": None,
+               "noise_status": "unknown"}
+        if (bm or {}).get("source") == (hm or {}).get("source") == "not_applicable":
+            row["not_applicable"] = True      # 양쪽 다 해당 없음. 한쪽만이면 측정하지 못한 것으로 둔다
+        return row
     sb, sh = (bm.get("stddev") or 0.0), (hm.get("stddev") or 0.0)
     known_std = bm.get("stddev") is not None and hm.get("stddev") is not None
     if name in QUALITY:
@@ -547,7 +550,8 @@ def markdown(b, h, cmp, diff=None, trace_links=True, max_cases=10, decision=None
          "| 지표 | Base | Head | 변화 | 판정 |", "|---|---|---|---|---|"]
     for r in cmp["delta"]:
         chg, note = _verdict(r)
-        L.append(f"| {LAB.get(r['name']) or md_cell(r['name']) + ' (평가 템플릿)'} | {fmt(r['name'], r['base'])} | {fmt(r['name'], r['head'])} | {md_cell(chg)} | {md_cell(note)} |")
+        bv, hv = ("해당 없음", "해당 없음") if r.get("not_applicable") else (fmt(r['name'], r['base']), fmt(r['name'], r['head']))
+        L.append(f"| {LAB.get(r['name']) or md_cell(r['name']) + ' (평가 템플릿)'} | {bv} | {hv} | {md_cell(chg)} | {md_cell(note)} |")
     L += version_table(b, h)
     L += ["", "**권고**"] + [f"- {a}" for a in cmp["advisory"]]
     if diff is not None:

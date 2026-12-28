@@ -105,6 +105,12 @@ def _review_cfg(path):
     return d
 
 
+def cmd_init(a):
+    from . import init_cmd
+    _stdout()
+    return init_cmd.run(a)
+
+
 def cmd_run(a):
     from . import adapter, langfuse as lf, runner
     out = pathlib.Path(a.out) if a.out else ac.out_dir() / f"{a.ref}.json"
@@ -118,6 +124,12 @@ def cmd_run(a):
                 print(f"--{k} 는 소문자 영숫자·_- 1~64자여야 한다: {v!r}", file=sys.stderr)
                 return 2
             tags[k] = v
+    na_names = [x.strip() for x in str(getattr(a, "not_applicable", "") or "").split(",") if x.strip()]
+    try:
+        adapter.not_applicable_metrics(na_names)
+    except ValueError as e:
+        print(f"arg run: {e}", file=sys.stderr)
+        return 2
     from .budget import BudgetGuard, BudgetExceeded
     try:
         guard = BudgetGuard(a.max_cost_usd, a.max_total_tokens)
@@ -194,6 +206,8 @@ def cmd_run(a):
     except runner.JudgeRunError as e:
         print(f"arg run: 판정을 하나도 쓸 수 없어 실행을 멈췄다(결과 파일은 쓰지 않음). 판정 모델 이름·키·게이트웨이를 확인할 것: {e}", file=sys.stderr)
         return 1
+    if na_names:
+        raw["config"]["not_applicable"] = na_names      # raw 에 남겨 `arg convert` 로 다시 만들어도 유지한다
     _w(out.with_suffix(".raw.json"), raw)
     checker = None
     if not a.no_trace:
@@ -502,7 +516,8 @@ def cmd_rubric(a):
             for ln in pathlib.Path(a.inputs).read_text(encoding="utf-8").splitlines():
                 if ln.strip():
                     o = json.loads(ln)
-                    inputs[o["case_id"]] = str(o["input"])
+                    cid = o["case_id"] if "case_id" in o else o["id"]          # 케이스 파일(cases.jsonl)을 그대로 줘도 된다
+                    inputs[cid] = str(o["input"] if "input" in o else o["evidence"])
     except (OSError, ValueError, KeyError, _yaml.YAMLError) as e:
         print(f"입력 오류: {e}", file=sys.stderr)
         return 2
@@ -1414,6 +1429,13 @@ def main(argv=None):
     sg.add_argument("--ids", help="감사 대상 id 목록 CSV(id 열). 없으면 전체")
     sg.add_argument("--out", required=True, help="출력(.csv 또는 .json)")
     sg.set_defaults(fn=cmd_datasets_suggest)
+    ini = sub.add_parser("init", help="내 저장소에 케이스, 시작 정책, PR 평가 워크플로를 만든다(있는 파일은 덮어쓰지 않는다). 제공사 키 설정은 `arg setup`")
+    ini.add_argument("--dir", default=".", help="대상 저장소 폴더")
+    ini.add_argument("--task", choices=("classification", "summary", "tool-agent"), default="classification")
+    ini.add_argument("--entry", help="평가할 내 함수 `모듈:함수`")
+    ini.add_argument("--max-run-tokens", type=int, help="실행 1회의 토큰 상한 규칙을 켠다")
+    ini.add_argument("--dry-run", action="store_true", help="만들 파일만 보여 준다")
+    ini.set_defaults(fn=cmd_init)
     st = sub.add_parser("setup", help="사용할 제공사·판정 모델을 고르고 키 설정을 안내한다(기본은 계획만 출력, 파일은 --write 를 줄 때만 쓴다)")
     st.add_argument("--providers", help="쓸 제공사(쉼표): upstage,openai,anthropic,google")
     st.add_argument("--main", help="메인 판정 모델(없으면 추천)"); st.add_argument("--cross", help="교차 판정 모델(없으면 추천, none 이면 끔)")
@@ -1464,6 +1486,7 @@ def main(argv=None):
     r.add_argument("--limit", type=int, default=0); r.add_argument("--max-tokens", type=int, default=120)
     r.add_argument("--max-input-chars", type=int, default=ac.DEFAULT_MAX_INPUT_CHARS, help="케이스 입력(로그)의 글자 수 상한(#201). 넘으면 앞 20%%와 뒤를 남기고 중간을 생략하며 결과에 표시한다. 0 이면 끔")
     r.add_argument("--temperature", type=float, default=0.0); r.add_argument("--out")
+    r.add_argument("--not-applicable", default="", help="이 과제에 해당 없는 지표(쉼표 구분: safety,evidence,correctness). 값을 비우고 '해당 없음'으로 표시한다")
     r.add_argument("--no-trace", "--no-langfuse", dest="no_trace", action="store_true", help="trace(관측) 확인·큐 적재 건너뜀(--no-langfuse 는 하위호환 별칭)")
     r.add_argument("--queue", action="store_true", help="사람 검토 대상을 trace 큐(human-review)에 추가")
     r.add_argument("--flush-wait", type=int, default=15, help="trace 수집 대기(초)")

@@ -42,6 +42,25 @@ class Completion:
     usage: dict = field(default_factory=dict)
 
 
+_TOOLS: contextvars.ContextVar[list | None] = contextvars.ContextVar("arg_sdk_tools", default=None)
+
+
+def tool_capture_start() -> list:
+    lst: list = []
+    _TOOLS.set(lst)
+    return lst
+
+
+def tool_capture_stop() -> None:
+    _TOOLS.set(None)
+
+
+def capture_tool(name: str, arguments=None) -> None:
+    lst = _TOOLS.get()
+    if lst is not None and isinstance(name, str) and name:
+        lst.append({"name": name} if arguments is None else {"name": name, "arguments": arguments})
+
+
 def capture_start() -> list:
     """진입점 실행기(`arg run --entry`)가 쓴다: 이 컨텍스트에서 일어난 호출 기록을 모은다."""
     lst: list = []
