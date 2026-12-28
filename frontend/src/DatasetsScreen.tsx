@@ -22,7 +22,7 @@ export function DatasetsScreen({ slug, role }: { slug: string; role: string }) {
         <Panel title="등록된 데이터셋" id="ds-list" flush>
           {rows && rows.length === 0 && <EmptyLine>아직 데이터셋이 없습니다.</EmptyLine>}
           {rows && rows.length > 0 && (
-            <table>
+            <table className="ds-table">
               <thead><tr><th>이름</th><th>건수</th><th>라벨</th><th>승인</th></tr></thead>
               <tbody>
                 {rows.map((d) => <Row key={d.id} slug={slug} d={d} canApprove={canApprove} onDone={load} />)}

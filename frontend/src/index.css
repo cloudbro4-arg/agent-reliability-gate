@@ -547,3 +547,12 @@ label.item-meta { display: inline-flex; align-items: center; gap: 10px; align-se
 /* 알림 화면(#323) */
 .notify-events { border: 0; margin: 0 0 14px; padding: 0; }
 .notify-events legend { font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; padding: 0; }
+
+/* 첫 결정까지의 단계(#505): 가로 카드, 완료와 다음 단계만 색으로 구분한다 */
+.setup-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.setup-steps li { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); }
+.setup-steps li.done { border-color: var(--good); }
+.setup-steps li.next { border-color: var(--accent); }
+.run-form input[type=file], .run-form textarea { width: 100%; max-width: 100%; min-width: 0; }
+.run-form label:has(input[type=file]), .run-form label:has(textarea) { flex-basis: 100%; min-width: 0; }
+.ds-table th, .ds-table td:nth-child(2), .ds-table td:nth-child(3) { white-space: nowrap; }

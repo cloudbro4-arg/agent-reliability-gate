@@ -679,14 +679,20 @@ export function SetupSteps({ slug, onGo }: { slug: string; onGo: (tab: Tab) => v
   const next = SETUP.find(([k]) => !s[k])!
   return (
     <Panel title="첫 결정까지" id="setup-steps" aside={<button onClick={() => onGo(next[2])}>{next[1]}</button>}>
-      <ol className="check-list">
-        {SETUP.map(([k, label]) => <li key={k}>{s[k] ? '완료' : k === next[0] ? '다음' : '대기'} · {label}</li>)}
+      <ol className="setup-steps">
+        {SETUP.map(([k, label], i) => (
+          <li key={k} className={s[k] ? 'done' : k === next[0] ? 'next' : ''}>
+            <span className="num">{i + 1}</span>
+            <span className="flow-title">{label}</span>
+            <span className="flow-desc">{s[k] ? '완료' : k === next[0] ? '다음' : '대기'}</span>
+          </li>
+        ))}
       </ol>
     </Panel>
   )
 }
 
-export function Dashboard({ slug }: { slug: string }) {
+export function Dashboard({ slug, onGo }: { slug: string; onGo?: (tab: Tab) => void }) {
   const runs = useAsync<RunRow[]>(() => api.runs(slug), [slug])
   const decisions = useAsync<DecisionRow[]>(() => api.projectDecisions(slug, 100), [slug])
   const rs = runs.data ?? []
@@ -707,6 +713,7 @@ export function Dashboard({ slug }: { slug: string }) {
         actions={<button onClick={() => { runs.reload(); decisions.reload() }}>새로고침</button>} />
       <Err msg={runs.error || decisions.error} />
       {loading && <p className="muted">불러오는 중…</p>}
+      {onGo && <SetupSteps slug={slug} onGo={onGo} />}
       <KpiGrid>
         <KpiCard label="release 통과율" testId="pass-rate" value={rate === null ? '—' : `${Math.round(rate * 100)}%`}
           sub={rate === null ? '아직 결정이 없습니다' : `통과·경고 ${dc.byDecision.pass + dc.byDecision.warn} / 전체 ${dc.total}`} />
@@ -882,7 +889,7 @@ export default function ApiApp() {
   // 관리자 메뉴 표시 여부: 서버가 플랫폼 관리자에게만 열어 주는 읽기 API 가 성공하는지로 판단한다(실패하면 숨긴다).
   const admin = useAsync<boolean>(() => (authed ? api.llmKinds().then((k) => Array.isArray(k), () => false) : Promise.resolve(false)), [auth])
   const isAdmin = authed && admin.data === true
-  const projects = useAsync<Project[]>(() => (authed ? api.projects() : Promise.resolve([])), [auth])
+  const projects = useAsync<Project[] | null>(() => (authed ? api.projects() : Promise.resolve(null)), [auth])
   // 다른 곳(PR 코멘트 등)에서 온 링크가 프로젝트와 탭을 지정할 수 있다. 알려진 탭 이름만 받는다
   const [slug, setSlug] = useState(() => new URLSearchParams(window.location.search).get('project') ?? '')
   const [tab, setTab] = useState<Tab>(() => {
@@ -961,7 +968,7 @@ export default function ApiApp() {
           )}
           {slug && (
             <section aria-label={TAB_TITLE[tab]}>
-              {tab === 'dashboard' && <><SetupSteps slug={slug} onGo={(t) => setTab(t)} /><Dashboard slug={slug} /></>}
+              {tab === 'dashboard' && <Dashboard slug={slug} onGo={setTab} />}
               {tab === 'datasets' && <DatasetsScreen slug={slug} role={role} />}
               {tab === 'prompts' && <PromptsScreen slug={slug} role={role} />}
               {tab === 'comparisons' && <Comparisons slug={slug} role={role} cmps={cmps} cmpId={cmpId} setCmpId={setCmpId} />}
