@@ -213,3 +213,18 @@ def test_budget_alert_is_queued_once_per_period(api, gateway, project):
     with api.app.state.session_factory() as db:
         assert [d.event for d in db.scalars(select(NotificationDelivery).order_by(NotificationDelivery.created_at))] == [
             "budget.near_limit", "budget.exceeded"]
+
+
+def test_run_uses_assigned_default_model_and_never_adds_a_judge_on_its_own(api, gateway, project):
+    add(api, provider(api))
+    assert api.put("/v1/llm/roles/default_agent", headers=hdr("admin"), json={"model_id": "m-a"}).status_code == 200
+    assert api.put("/v1/llm/roles/main_judge", headers=hdr("admin"), json={"model_id": "m-b"}).status_code == 200
+    ds = api.post(f"/v1/projects/{project}/datasets", headers=hdr("alice"),
+                  json={"name": "d", "version": "1", "digest": "34eb73a8222d0f9f", "n_cases": 24, "labels": ["other"]})
+    assert ds.status_code == 201, ds.text
+    body = {"dataset_id": ds.json()["id"], "prompt_id": "ci_full", "execute": False}
+    r = api.post(f"/v1/projects/{project}/runs", headers=hdr("alice"), json=body)
+    assert r.status_code == 202, r.text
+    assert r.json()["model"] == "m-a" and r.json()["judge"] is None
+    assert api.post(f"/v1/projects/{project}/runs", headers=hdr("alice"), json={**body, "judge": "default"}).json()["judge"] == "m-b"
+

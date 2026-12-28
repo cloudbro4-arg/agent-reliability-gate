@@ -28,7 +28,7 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
   // 분류 데이터셋에 기본 제공 프롬프트를 쓰면 CI 분류 지시가 들어간다: 등록된 프롬프트만 고른다
   const onlyRegistered = datasets?.find((d) => d.id === datasetId)?.eval_profile === 'classification'
   const refs = prompts.map((p) => `${p.name}@v${p.version}`)
-  const valid = datasetId && model.trim() && promptId.trim() && (!onlyRegistered || refs.includes(promptId)) && repeats >= 1 && repeats <= 10
+  const valid = datasetId && promptId.trim() && (!onlyRegistered || refs.includes(promptId)) && repeats >= 1 && repeats <= 10
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!valid) return
@@ -51,7 +51,7 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
       <label>ref <select aria-label="ref" value={ref} onChange={(e) => setRef(e.target.value as typeof ref)}>
         <option value="base">base</option><option value="head">head</option><option value="adhoc">adhoc</option>
       </select></label>
-      <label>모델 <input aria-label="모델" value={model} onChange={(e) => setModel(e.target.value)} placeholder="예: solar-mini4" required /></label>
+      <label>모델 <input aria-label="모델" value={model} onChange={(e) => setModel(e.target.value)} placeholder="비우면 지정한 기본 모델" /></label>
       {onlyRegistered ? (
         <label>프롬프트 <select aria-label="프롬프트" value={promptId} onChange={(e) => setPromptId(e.target.value)} required>
           <option value="">등록된 프롬프트 선택</option>{refs.map((r) => <option key={r} value={r}>{r}</option>)}
@@ -61,7 +61,7 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
           <datalist id="prompt-refs">{refs.map((r) => <option key={r} value={r} />)}</datalist></label>
       )}
       <label>반복 <input aria-label="반복" type="number" min={1} max={10} value={repeats} onChange={(e) => setRepeats(Number(e.target.value))} /></label>
-      <label>판정 모델 <input aria-label="판정 모델" value={judge} onChange={(e) => setJudge(e.target.value)} placeholder="비우면 기본값" /></label>
+      <label>판정 모델 <input aria-label="판정 모델" value={judge} onChange={(e) => setJudge(e.target.value)} placeholder="비우면 판정 없음 · default 가능" /></label>
       <label className="check"><input type="checkbox" checked={!execute} onChange={(e) => setExecute(!e.target.checked)} /> CI 결과 업로드용으로 예약(클러스터에서 실행하지 않음)</label>
       <button type="submit" disabled={!valid || busy}>{execute ? '실행 요청' : '예약'}</button>
       {msg && <p role="status" className="muted">{msg}</p>}

@@ -623,6 +623,22 @@ def _cluster_cross_judge(db=None) -> str:
     return os.environ.get("ARG_EVAL_CROSS_JUDGE") or judges.DEFAULT_CROSS
 
 
+def _apply_roles(db, body: RunIn) -> tuple[str, str | None]:
+    """웹에서 지정한 기본 모델을 적용한다(#515). 판정은 "default" 라고 적은 요청에만 적용해, 생략하던 기존 호출에 판정 비용이 생기지 않는다."""
+    from ..llm import service as _llm
+    model = (body.model or "").strip() or _llm.effective_role(db, "default_agent")
+    if not model:
+        raise HTTPException(422, "모델을 지정하거나 기본 에이전트 모델을 정한다")
+    judge = body.judge
+    if judge == "default":
+        judge = _llm.effective_role(db, "main_judge")
+        if not judge:
+            raise HTTPException(422, "지정한 메인 판정 모델이 없다")
+    elif judge == "none":
+        judge = None
+    return model, judge
+
+
 def _month_spend(ctx: Ctx) -> tuple[float, int]:
     """이번 달(UTC) 프로젝트 사용액(에이전트 + 판정, 측정·추정 합)과 비용을 모르는 실행 수. 진행 중인 클러스터 실행은 추정치로 더한다."""
     from .. import project_budget as pb, usage as us
@@ -724,7 +740,8 @@ def _start_run(ctx: Ctx, request: Request, ds: Dataset, policy_id, ref: str, mod
 def submit_run(body: RunIn, request: Request, ctx: Ctx = Depends(project_access(Role.evaluator))):
     ds = _get(ctx.db, Dataset, _uuid(body.dataset_id, "dataset_id"), ctx.project, "데이터셋")
     pid = _get(ctx.db, Policy, _uuid(body.policy_id, "policy_id"), ctx.project, "정책").id if body.policy_id else None
-    run, warnings = _start_run(ctx, request, ds, pid, body.ref, body.model, body.prompt_id, body.repeats, body.judge, "run.submit",
+    model, judge = _apply_roles(ctx.db, body)
+    run, warnings = _start_run(ctx, request, ds, pid, body.ref, model, body.prompt_id, body.repeats, judge, "run.submit",
                                execute=body.execute)
     if body.source:
         owner = ctx.db.scalar(select(GithubRepository.project_id).where(GithubRepository.full_name == body.source.repo, GithubRepository.active))

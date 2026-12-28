@@ -103,10 +103,10 @@ class SourceIn(BaseModel):
 class RunIn(BaseModel):
     dataset_id: str
     ref: Literal["base", "head", "adhoc"] = "adhoc"
-    model: str = Field(min_length=1, max_length=120)
+    model: str | None = Field(default=None, max_length=120)      # 비우면 지정한 기본 에이전트 모델(/v1/llm/roles/default_agent)
     prompt_id: str = Field(min_length=1, max_length=120)
     repeats: int = Field(default=3, ge=1, le=10)
-    judge: str | None = None
+    judge: str | None = None                                     # 비우면 판정 없음. "default" 는 지정한 메인 판정 모델
     policy_id: str | None = None
     # False: CI 가 이미 평가를 돌렸고 결과만 올린다. 실행기(k8s Job 등)를 부르지 않고 실행 레코드만 만든다(결과는 /result 로)
     execute: bool = True
