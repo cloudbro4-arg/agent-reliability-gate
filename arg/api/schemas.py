@@ -76,7 +76,7 @@ class ApiKeyIn(BaseModel):
     """API 키 발급 요청(#60). subject 는 선택 — 비관리자는 생략(자기 자신)만 허용된다."""
     name: str = Field(min_length=1, max_length=80, description="키 식별용 메모(비밀 아님)")
     subject: str | None = Field(default=None, max_length=200, description="관리자만 지정 가능. 생략 시 호출자 자신")
-    scope: Literal["project"] = "project"
+    scope: Literal["project", "calls:upload"] = "project"      # calls:upload 는 호출 기록 업로드만
     expires_in_days: int | None = Field(default=None, ge=1, le=3650, description="만료일수. 생략 시 무기한")
     owner_type: Literal["user", "team"] = Field(default="user", description="키 소유자 종류(#290). 기본은 발급 대상 사용자")
     owner_id: str | None = Field(default=None, max_length=64, description="team 이면 필수(팀 id). user 이면 생략")

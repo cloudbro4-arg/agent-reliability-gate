@@ -212,6 +212,13 @@ export interface Starter { id: string; label: string; help: string; mode: 'enfor
 export interface PolicyCatalog { metrics: CatalogMetric[]; checks: CatalogCheck[]; starters: Starter[] }
 export interface PolicyCheckResult { ok: boolean; spec: PolicySpec | null; error: string | null }
 
+export interface CallGroup {
+  source: string; name: string; calls: number | null; errors: number | null; input_tokens: number; output_tokens: number
+  cache_read_tokens: number; cache_write_tokens: number; cost: number | null; cost_unknown_calls: number | null
+  latency_p50_ms: number | null; latency_p90_ms: number | null
+}
+export interface CallSummary { days: number; truncated: boolean; models: CallGroup[]; prompts: CallGroup[]; keys: CallGroup[] }
+
 export interface GatewayStatus {
   enabled: boolean; public_url: string | null; reachable: boolean | null; models: { model: string; priced: boolean }[]
   max_budget_usd: number | null; budget_duration: string | null; spend_usd: number | null; budget_reset_at: string | null
@@ -260,6 +267,7 @@ export const api = {
   cancelRun: (s: string, id: string) => call<RunRow>('POST', `${p(s)}/runs/${id}/cancel`),
   retryRun: (s: string, id: string) => call<RunRow>('POST', `${p(s)}/runs/${id}/retry`),
   createRun: (s: string, body: RunCreate) => call<RunCreated>('POST', `${p(s)}/runs`, body),
+  callSummary: (s: string) => call<CallSummary>('GET', `${p(s)}/calls/summary`),
   gatewayStatus: (s: string) => call<GatewayStatus>('GET', `${p(s)}/gateway`),
   setGatewayBudget: (s: string, max_budget_usd: number | null, budget_duration: string | null) =>
     call<unknown>('PUT', `${p(s)}/gateway/budget`, { max_budget_usd, budget_duration }),
@@ -307,7 +315,7 @@ export const api = {
   usage: (s: string, group = 'team,agent') => call<UsageResponse>('GET', `${p(s)}/usage?group=${encodeURIComponent(group)}`),
   // API 키(#60, CI/머신 인증). 프로젝트 경계 밖, 호출자 기준.
   listKeys: () => call<ApiKeyRow[]>('GET', '/keys'),
-  createKey: (body: { name: string; expires_in_days?: number }) => call<ApiKeyCreated>('POST', '/keys', body),
+  createKey: (body: { name: string; expires_in_days?: number; scope?: 'calls:upload' }) => call<ApiKeyCreated>('POST', '/keys', body),
   revokeKey: (id: string) => call<ApiKeyRow>('POST', `/keys/${encodeURIComponent(id)}/revoke`),
   // 모델·제공사 설정(#324). 본문이 없는 쓰기도 {} 를 보낸다: 쿠키 세션의 CSRF 검사가 JSON Content-Type 을 요구한다.
   llmKinds: () => call<LlmKind[]>('GET', '/llm/kinds'),

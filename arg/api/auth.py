@@ -22,7 +22,8 @@ from ..db.models import Role
 ROLE_ORDER = {Role.viewer: 0, Role.evaluator: 1, Role.approver: 2, Role.admin: 3}
 
 # 키 발급 시 허용되는 scope 목록(opus 리뷰: 생성 시 허용목록으로 강제).
-ALLOWED_KEY_SCOPES = ("project",)
+UPLOAD_SCOPE = "calls:upload"      # 개발자 컴퓨터에 두는 키: 호출 기록 업로드만 된다(#512)
+ALLOWED_KEY_SCOPES = ("project", UPLOAD_SCOPE)
 TOKEN_PREFIX = "arg_"
 _LAST_USED_THROTTLE = dt.timedelta(minutes=5)   # last_used_at 는 키마다 5분에 한 번만 갱신(write 증폭 방지)
 
@@ -33,6 +34,7 @@ class Principal:
     platform_admin: bool = False
     via_db_key: bool = False
     api_key_id: str | None = None     # DB API 키로 인증했으면 그 키 id(#24, 실행별 키 귀속)
+    upload_only: bool = False
 
 
 class AuthBackend(Protocol):
@@ -112,7 +114,7 @@ class DbTokenBackend:
                 if key.expires_at is not None and _ensure_aware(key.expires_at) <= now:
                     return None
                 self._touch(db, key, now)
-                return Principal(key.subject, platform_admin=False, via_db_key=True, api_key_id=str(key.id))
+                return Principal(key.subject, platform_admin=False, via_db_key=True, api_key_id=str(key.id), upload_only=key.scope == UPLOAD_SCOPE)
         except Exception:
             return None     # fail-closed
 

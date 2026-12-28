@@ -62,6 +62,10 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 
 실행 방법은 [docs/runbook.md](docs/runbook.md), **설치 후 첫 사용은 [docs/getting-started.md](docs/getting-started.md)**, **배포(로컬·클라우드·기존 DB/모니터링 연결)는 [docs/deployment.md](docs/deployment.md)**, provider별 절차는 [provider 가이드](docs/cloud/README.md), 보안 규칙과 한계는 [SECURITY.md](SECURITY.md), 라이선스 점검 목록은 [docs/license-notes.md](docs/license-notes.md)를 보세요. 저장소에는 위 구현과 함께 [인프라 설계](docs/infra-design.md)가 있습니다. PostgreSQL 이미지 CVE 재검사 결과와 백업용 클라이언트 이미지는 [docs/image-supply-chain.md](docs/image-supply-chain.md) 2절에 있습니다.
 
+### 평소 AI 호출 수집의 범위
+
+'사용량' 화면의 평소 호출은 **설정한 도구만** 보입니다: `arg.sdk` 기록을 올린 것(`arg calls upload`)과 지표 내보내기를 켠 Claude Code 입니다. 입력·출력 본문, 이메일, 계정 식별자는 저장하지 않습니다. 설정 방법과 확인 범위는 [docs/usage-collection.md](docs/usage-collection.md).
+
 ## 라이선스
 
 [Apache License 2.0](LICENSE). 상업적 사용·수정·재배포가 가능합니다(라이선스와 저작권 고지를 유지해야 하고, 보증은 없습니다). `data/ci/real/` 의 로그 발췌(`scenarios/s30`~`s32` 의 인용 포함)는 LogChunks(CC BY 4.0)이며 [NOTICE](NOTICE) 를 따릅니다. 함께 설치해 쓰는 upstream 구성요소(LiteLLM·Langfuse 등)는 각자의 라이선스를 따릅니다.

@@ -533,6 +533,31 @@ class GatewayKey(Stamped, Base):
     over_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class UsageCall(Stamped, Base):
+    """평소 AI 호출 기록(#512). 본문과 이메일·계정 식별자 열은 없다. source 는 sdk | claude_code."""
+    __tablename__ = "usage_calls"
+    __table_args__ = (UniqueConstraint("project_id", "record_id", name="uq_usage_calls_record"),
+                      Index("ix_usage_calls_project_time", "project_id", "occurred_at"))
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    api_key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
+    source: Mapped[str] = mapped_column(String(20))
+    record_id: Mapped[str] = mapped_column(String(64))
+    occurred_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    model_requested: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    model_response: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prompt_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prompt_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prompt_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prompt_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cache_read_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cache_write_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str | None] = mapped_column(String(10), nullable=True)
+
+
 class ReleaseDecision(Stamped, Base):
     __tablename__ = "release_decisions"
     comparison_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("comparisons.id", ondelete="CASCADE"), index=True)
@@ -691,4 +716,4 @@ EXPECTED_TABLES = {"organizations", "org_members", "teams", "team_members", "pro
                    "datasets", "dataset_items", "policies", "evaluation_runs", "comparisons", "release_decisions", "audit_log",
                    "github_installations", "github_deliveries", "github_failures", "human_answers",
                    "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox", "github_repositories",
-                   "gateway_models", "gateway_projects", "gateway_keys"}
+                   "gateway_models", "gateway_projects", "gateway_keys", "usage_calls"}

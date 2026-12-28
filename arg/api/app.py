@@ -80,6 +80,8 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.include_router(github_admin_router)
     from .gateway_routes import router as gateway_router
     app.include_router(gateway_router)
+    from .call_routes import router as call_router
+    app.include_router(call_router)
 
     @app.get("/metrics", tags=["meta"], include_in_schema=False)
     def metrics(request: Request):
