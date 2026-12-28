@@ -12,6 +12,16 @@ export interface DatasetRow {
   approved_valid?: boolean; labels?: string[] | null; eval_profile?: string | null
 }
 export interface DatasetImport { name: string; version: string; cases_jsonl: string; labels: string[]; eval_profile: 'classification' | 'ci_failure' }
+export interface DecisionBrief { id: string; decision: string; effective_decision: string; mode: string; blocked: boolean; created_at: string }
+export interface RepositoryRow { repo: string; linked: boolean; pull_requests: number; blocked: number; latest: DecisionBrief | null; latest_correctness: number | null }
+export interface PullRequestRow {
+  comparison_id: string; repo: string; pr_number: number | null; base_sha: string | null; head_sha: string | null; created_at: string
+  decision: DecisionBrief | null; metrics: Record<string, { base: number | null; head: number | null; change: number | null; change_kind: string | null }>
+}
+export interface TrendPoint {
+  at: string; pr_number: number | null; decision: string | null; correctness: number | null; tokens: number | null; cost: number | null
+  dataset_digest: string | null; policy_version: string | null
+}
 export interface PromptRow { id: string; name: string; version: number; body: string }
 export interface PolicyRow {
   spec?: unknown; id: string; name: string; version: string; thresholds_approved: boolean; thresholds_approved_by: string | null }
@@ -205,6 +215,12 @@ export const api = {
   createProject: (slug: string, name: string) => call<Project>('POST', '/projects', { slug, name }),
   importDataset: (s: string, body: DatasetImport) => call<DatasetRow>('POST', `${p(s)}/datasets/import`, body),
   setDatasetLabels: (s: string, id: string, labels: string[]) => call<DatasetRow>('POST', `${p(s)}/datasets/${id}/labels`, { labels }),
+  repositories: (s: string) => call<RepositoryRow[]>('GET', `${p(s)}/repositories`),
+  pullRequests: (s: string, repo: string, cursor: number) =>
+    call<{ items: PullRequestRow[]; next_cursor: number | null }>('GET', `${p(s)}/pull-requests?repo=${encodeURIComponent(repo)}&cursor=${cursor}`),
+  pullRequest: (s: string, repo: string, pr: number) =>
+    call<{ history: PullRequestRow[] }>('GET', `${p(s)}/pull-requests/detail?repo=${encodeURIComponent(repo)}&pr=${pr}`),
+  repositoryTrend: (s: string, repo: string) => call<{ points: TrendPoint[] }>('GET', `${p(s)}/repository-trend?repo=${encodeURIComponent(repo)}`),
   prompts: (s: string) => call<PromptRow[]>('GET', `${p(s)}/prompts`),
   createPrompt: (s: string, name: string, body: string) => call<PromptRow>('POST', `${p(s)}/prompts`, { name, body }),
   datasets: (s: string) => call<DatasetRow[]>('GET', `${p(s)}/datasets`),

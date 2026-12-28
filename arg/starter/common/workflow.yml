@@ -115,6 +115,7 @@ jobs:
           ARG_API_TOKEN: ${{ secrets.ARG_API_TOKEN }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           mkdir -p out
           note() { printf '%s\n' "$@" | tee out/comment.md; }
@@ -135,7 +136,7 @@ jobs:
             if [ -n "$missing" ]; then note "ARG PR 평가: NOT READY" "ARG 서버 설정이 일부만 있다. 빠진 값:$missing"; exit 1; fi
             code=0
             arg ci-gate --api "$ARG_API_URL" --project "$ARG_PROJECT" --dataset-id "$ARG_DATASET_ID" --policy-id "$ARG_POLICY_ID" \
-              --base out/base.json --head out/head.json --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" --out out/gate.json --md out/comment.md || code=$?
+              --base out/base.json --head out/head.json --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --out out/gate.json --md out/comment.md || code=$?
             if [ ! -f out/comment.md ]; then note "ARG PR 평가: NOT READY" "ARG 서버에서 판정을 받지 못했다(종료 코드 $code)."; fi
             exit "$code"
           fi

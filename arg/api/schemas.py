@@ -93,6 +93,13 @@ class PolicyCheckIn(BaseModel):
     yaml: str | None = Field(default=None, max_length=200_000)
 
 
+class SourceIn(BaseModel):
+    """CI 가 평가한 저장소·PR·커밋(#516). 업로드하는 쪽의 주장이다."""
+    repo: str = Field(max_length=300, pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+    pr_number: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+
+
 class RunIn(BaseModel):
     dataset_id: str
     ref: Literal["base", "head", "adhoc"] = "adhoc"
@@ -103,6 +110,7 @@ class RunIn(BaseModel):
     policy_id: str | None = None
     # False: CI 가 이미 평가를 돌렸고 결과만 올린다. 실행기(k8s Job 등)를 부르지 않고 실행 레코드만 만든다(결과는 /result 로)
     execute: bool = True
+    source: SourceIn | None = None
 
 
 class RunResultIn(BaseModel):

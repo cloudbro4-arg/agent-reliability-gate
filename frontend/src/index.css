@@ -556,3 +556,6 @@ label.item-meta { display: inline-flex; align-items: center; gap: 10px; align-se
 .run-form input[type=file], .run-form textarea { width: 100%; max-width: 100%; min-width: 0; }
 .run-form label:has(input[type=file]), .run-form label:has(textarea) { flex-basis: 100%; min-width: 0; }
 .ds-table th, .ds-table td:nth-child(2), .ds-table td:nth-child(3) { white-space: nowrap; }
+.trend { margin: 0 0 10px; }
+.trend figcaption { font-size: 0.8rem; color: var(--muted); }
+.trend svg { width: 100%; height: auto; }

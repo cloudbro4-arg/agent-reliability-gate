@@ -1282,7 +1282,8 @@ def cmd_ci_gate(a):
         return 2
     try:
         base, head = (json.loads(pathlib.Path(p).read_text(encoding="utf-8")) for p in (a.base, a.head))
-        res = cg.evaluate(cg.http_client(a.api, token), a.project, a.dataset_id, a.policy_id, base, head)
+        res = cg.evaluate(cg.http_client(a.api, token), a.project, a.dataset_id, a.policy_id, base, head,
+                          cg.source_of(a.repo, a.pr, a.base_sha), cg.source_of(a.repo, a.pr, a.head_sha))
     except (OSError, ValueError, KeyError) as e:
         print(f"입력을 읽지 못했다: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
@@ -1295,6 +1296,8 @@ def cmd_ci_gate(a):
     if a.out:
         _w(a.out, res)
     md = cg.markdown(res, a.api, a.project, a.base_sha or "", a.head_sha or "")
+    if a.repo and a.pr:
+        md = f"{md.rstrip()}\n\n{cg.repository_link(a.api, a.project, a.repo, a.pr)}\n"
     if a.md:
         pathlib.Path(a.md).parent.mkdir(parents=True, exist_ok=True)
         pathlib.Path(a.md).write_text(md, encoding="utf-8")
@@ -1585,7 +1588,7 @@ def main(argv=None):
     cig.add_argument("--api", required=True, help="ARG API 주소(https)"); cig.add_argument("--project", required=True)
     cig.add_argument("--dataset-id", required=True); cig.add_argument("--policy-id", required=True)
     cig.add_argument("--base", required=True); cig.add_argument("--head", required=True)
-    cig.add_argument("--base-sha"); cig.add_argument("--head-sha"); cig.add_argument("--out"); cig.add_argument("--md")
+    cig.add_argument("--base-sha"); cig.add_argument("--head-sha"); cig.add_argument("--repo", help="owner/name. 서버에 저장소별 기록을 남긴다"); cig.add_argument("--pr", type=int); cig.add_argument("--out"); cig.add_argument("--md")
     cig.add_argument("--allow-not-ready", action="store_true", help="0단계(보고만): 승인 전이라 not_ready 인 결정을 종료 코드 0 으로 둔다. fail(하락·상한 위반)은 풀리지 않는다")
     cig.set_defaults(fn=cmd_ci_gate)
     rjd = sub.add_parser("rejudge", help="저장된 출력(raw)을 다른 판정 모델로 다시 채점(#187, 판정 호출 비용 발생)")

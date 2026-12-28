@@ -459,6 +459,9 @@ class EvaluationRun(Stamped, Base):
     api_key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True, index=True)
     started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    repo_full_name: Mapped[str | None] = mapped_column(String(300), nullable=True)   # #516: CI 업로드가 보낸 출처
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    commit_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
     result_summary: Mapped[dict | None] = mapped_column(JsonType, nullable=True)   # 정규화 결과 요약만
     artifact_uri: Mapped[str | None] = mapped_column(Text, nullable=True)           # 상세 결과 파일 위치
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -466,10 +469,28 @@ class EvaluationRun(Stamped, Base):
 
 class Comparison(Stamped, Base):
     __tablename__ = "comparisons"
+    __table_args__ = (Index("ix_comparisons_repo", "project_id", "repo_full_name", "created_at"),)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     base_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evaluation_runs.id"))
     head_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evaluation_runs.id"))
     result: Mapped[dict] = mapped_column(JsonType)   # compare.compare() 출력(케이스 상세는 요약 수준)
+    # #516: 두 실행의 저장소·PR 이 같을 때만 채운다(업로드한 쪽의 주장)
+    repo_full_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    base_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    head_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class GithubRepository(Stamped, Base):
+    """GitHub App 설치 저장소와 ARG 프로젝트의 연결(#516). 이름은 바뀔 수 있어 repo_id 를 기준으로 갱신한다."""
+    __tablename__ = "github_repositories"
+    installation_id: Mapped[int] = mapped_column(BigInteger)
+    repo_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    full_name: Mapped[str] = mapped_column(String(300), index=True)
+    private: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    setup_pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ReleaseDecision(Stamped, Base):
@@ -629,4 +650,4 @@ EXPECTED_TABLES = {"organizations", "org_members", "teams", "team_members", "pro
                    "score_configs", "annotation_queues", "annotation_queue_items", "prompts", "prompt_labels",
                    "datasets", "dataset_items", "policies", "evaluation_runs", "comparisons", "release_decisions", "audit_log",
                    "github_installations", "github_deliveries", "github_failures", "human_answers",
-                   "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox"}
+                   "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox", "github_repositories"}

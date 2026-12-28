@@ -25,7 +25,7 @@ from .. import policy as pol
 from .. import review as rv
 from . import observability as obs
 from ..db.models import (AnnotationQueue, AnnotationQueueItem, AnnotationStatus, AuditLog, Comparison, Dataset, DatasetItem,
-                         Decision, EvaluationRun, Executor, Member, MembershipInvitation, Policy, Project, Prompt, PromptLabel,
+                         Decision, EvaluationRun, Executor, GithubRepository, Member, MembershipInvitation, Policy, Project, Prompt, PromptLabel,
                          ReleaseDecision, Role, RunRef, RunStatus, ScoreConfig, ScoreDataType)
 from ..db.scores import validate_score
 from ..db.tenancy import ensure_default_org
@@ -103,7 +103,7 @@ def _run_prompt(r: EvaluationRun) -> dict:
 def run_out(r: EvaluationRun, with_result: bool = False) -> dict:
     out = {"id": str(r.id), "ref": r.ref.value, "model": r.model, "prompt_id": r.prompt_id, "repeats": r.repeats, "judge": r.judge,
            "status": r.status.value, "executor": r.executor.value, "external": r.external, "job_name": r.job_name, "dataset_id": str(r.dataset_id) if r.dataset_id else None,
-           "requested_by": r.requested_by, "started_at": _iso(r.started_at), "finished_at": _iso(r.finished_at),
+           "requested_by": r.requested_by, "repo": r.repo_full_name, "pr_number": r.pr_number, "commit_sha": r.commit_sha, "started_at": _iso(r.started_at), "finished_at": _iso(r.finished_at),
            "artifact_uri": r.artifact_uri, "error": r.error,
            "summary": (r.result_summary or {}).get("summary") if r.result_summary else None,
            # 프롬프트 저장소 버전과의 연결(prompt_id 는 저장소 버전이면 name@vN). 연결이 없으면 linked=false(파일 이름으로 실행, 버전 정보 없음)
@@ -722,6 +722,12 @@ def submit_run(body: RunIn, request: Request, ctx: Ctx = Depends(project_access(
     pid = _get(ctx.db, Policy, _uuid(body.policy_id, "policy_id"), ctx.project, "정책").id if body.policy_id else None
     run, warnings = _start_run(ctx, request, ds, pid, body.ref, body.model, body.prompt_id, body.repeats, body.judge, "run.submit",
                                execute=body.execute)
+    if body.source:
+        owner = ctx.db.scalar(select(GithubRepository.project_id).where(GithubRepository.full_name == body.source.repo, GithubRepository.active))
+        if owner is not None and owner != ctx.project.id:
+            ctx.db.rollback()
+            raise HTTPException(422, "이 저장소는 다른 프로젝트에 연결돼 있다")
+        run.repo_full_name, run.pr_number, run.commit_sha = body.source.repo, body.source.pr_number, body.source.commit_sha
     ctx.db.commit()
     return {**run_out(run), "warnings": warnings}
 
@@ -737,6 +743,7 @@ def retry_run(run_id: str, request: Request, ctx: Ctx = Depends(project_access(R
         raise HTTPException(409, "원래 데이터셋을 찾을 수 없어 재시도할 수 없다")
     run, warnings = _start_run(ctx, request, ds, old.policy_id, old.ref.value, old.model, old.prompt_id, old.repeats, old.judge,
                                "run.retry", {"retry_of": str(old.id)}, execute=not old.external)
+    run.repo_full_name, run.pr_number, run.commit_sha = old.repo_full_name, old.pr_number, old.commit_sha
     ctx.db.commit()
     return {**run_out(run), "warnings": warnings, "retry_of": str(old.id)}
 
@@ -809,6 +816,10 @@ def create_comparison(body: ComparisonIn, ctx: Ctx = Depends(project_access(Role
         result.setdefault("comparison", {}).setdefault("advisory", []).append(
             f"{'·'.join(ext)} 결과는 외부(CI)에서 올린 것이다(클러스터에서 재현하지 않음) — 출처: " + ", ".join(f"{n}={r.requested_by}" for r, n in ((base, "base"), (head, "head")) if r.external))
     c = Comparison(project_id=ctx.project.id, base_run_id=base.id, head_run_id=head.id, result=result)
+    if base.repo_full_name and head.repo_full_name:
+        if (base.repo_full_name, base.pr_number) != (head.repo_full_name, head.pr_number):
+            raise HTTPException(422, "base 와 head 실행의 저장소·PR 이 다르다")
+        c.repo_full_name, c.pr_number, c.base_sha, c.head_sha = head.repo_full_name, head.pr_number, base.commit_sha, head.commit_sha
     ctx.db.add(c)
     ctx.db.flush()
     audit.record(ctx.db, ctx.principal.subject, "comparison.create", "comparison", c.id, ctx.project.id,

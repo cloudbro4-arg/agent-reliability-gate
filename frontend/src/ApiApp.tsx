@@ -3,6 +3,7 @@
 import { DatasetsScreen } from './DatasetsScreen'
 import { ProjectSetup } from './ProjectSetup'
 import { PromptsScreen } from './PromptsScreen'
+import { RepositoriesScreen } from './RepositoriesScreen'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, getToken, setToken, authMe, authLogout, type ComparisonRow, type DatasetRow, type Decision, type DecisionRow, type PolicyRow, type Project, type QueueRow, type QueueItemRow, type RunRow, type ScoreConfigRow, type PanelCatalog, type PanelData } from './api'
 import { CasesTable, MetricsTable } from './App'
@@ -868,12 +869,12 @@ function Sparklines({ series, unit }: { series: PanelData['series']; unit: strin
   )
 }
 
-type Tab = 'dashboard' | 'datasets' | 'prompts' | 'comparisons' | 'runs' | 'policies' | 'approvals' | 'review' | 'observability' | 'usage' | 'keys' | 'audit' | 'llm' | 'notifications'
-const NAV_ITEMS: [Tab, string][] = [['dashboard', '대시보드'], ['comparisons', '비교·결정'], ['runs', '실행'], ['datasets', '데이터셋'], ['prompts', '프롬프트'], ['policies', '정책'], ['approvals', '승인'], ['review', '사람 검토'], ['observability', '관측'], ['usage', '사용량'], ['keys', 'API 키']]
+type Tab = 'repositories' | 'dashboard' | 'datasets' | 'prompts' | 'comparisons' | 'runs' | 'policies' | 'approvals' | 'review' | 'observability' | 'usage' | 'keys' | 'audit' | 'llm' | 'notifications'
+const NAV_ITEMS: [Tab, string][] = [['dashboard', '대시보드'], ['comparisons', '비교·결정'], ['repositories', '저장소'], ['runs', '실행'], ['datasets', '데이터셋'], ['prompts', '프롬프트'], ['policies', '정책'], ['approvals', '승인'], ['review', '사람 검토'], ['observability', '관측'], ['usage', '사용량'], ['keys', 'API 키']]
 const AUDIT_ITEM: [Tab, string] = ['audit', '감사 기록']     // approver 이상만(API 도 approver 이상만 허용)
 const LLM_ITEM: [Tab, string] = ['llm', '모델 설정']        // 플랫폼 관리자만(프로젝트 역할과 무관)
 const NOTIFY_ITEM: [Tab, string] = ['notifications', '알림']     // 플랫폼 관리자만(API 도 플랫폼 관리자만 허용)
-const TAB_TITLE: Record<Tab, string> = { dashboard: '대시보드', datasets: '데이터셋', prompts: '프롬프트', comparisons: '비교·결정', runs: '실행', policies: '정책', approvals: '승인', review: '사람 검토', observability: '관측', usage: '사용량', keys: 'API 키', audit: '감사 기록', llm: '모델 설정', notifications: '알림' }
+const TAB_TITLE: Record<Tab, string> = { repositories: '저장소', dashboard: '대시보드', datasets: '데이터셋', prompts: '프롬프트', comparisons: '비교·결정', runs: '실행', policies: '정책', approvals: '승인', review: '사람 검토', observability: '관측', usage: '사용량', keys: 'API 키', audit: '감사 기록', llm: '모델 설정', notifications: '알림' }
 
 export default function ApiApp() {
   // 인증 상태: 토큰(CI용)이 있으면 즉시 'in', 없으면 세션 쿠키를 확인한다.
@@ -969,6 +970,7 @@ export default function ApiApp() {
           {slug && (
             <section aria-label={TAB_TITLE[tab]}>
               {tab === 'dashboard' && <Dashboard slug={slug} onGo={setTab} />}
+              {tab === 'repositories' && <RepositoriesScreen slug={slug} />}
               {tab === 'datasets' && <DatasetsScreen slug={slug} role={role} />}
               {tab === 'prompts' && <PromptsScreen slug={slug} role={role} />}
               {tab === 'comparisons' && <Comparisons slug={slug} role={role} cmps={cmps} cmpId={cmpId} setCmpId={setCmpId} />}
