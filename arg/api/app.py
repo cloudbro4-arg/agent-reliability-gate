@@ -72,6 +72,8 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.include_router(notification_router)
     from .repo_routes import router as repo_router
     app.include_router(repo_router)
+    from .github_admin import router as github_admin_router
+    app.include_router(github_admin_router)
 
     @app.get("/metrics", tags=["meta"], include_in_schema=False)
     def metrics(request: Request):

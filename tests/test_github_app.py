@@ -217,6 +217,8 @@ class Env:
 
 def test_failed_run_is_collected_masked_classified_saved_and_commented_once():
     e = Env()
+    e.store.upsert_installation(99, "o", project_id="pid")
+    e.store.slugs["pid"] = "p1"
     out = e.handler.handle(delivery(run_payload()))
     assert out["outcome"] == "classified" and out["pr"] == 7 and out["commented"] and out["comment_id"] == 4242
     rec = e.store.failures[(44121251122, 555)]
@@ -225,7 +227,7 @@ def test_failed_run_is_collected_masked_classified_saved_and_commented_once():
     body = json.loads(e.comment_calls()[0][3])["body"]
     for blob in (rec["log_masked"], body, json.dumps(rec["classification"], ensure_ascii=False)):
         assert FAKE_TOKEN not in blob
-    assert "permission_denied" in body and MARKER in body and "arg.test/github/failures" in body and "코드를 실행하지 않고" in body
+    assert "permission_denied" in body and MARKER in body and "arg.test/?project=p1&tab=repositories&repo=o%2Fr&pr=7" in body and "코드를 실행하지 않고" in body
     assert e.store.installation(99)["account_login"] == "o"          # 설치가 자동 등록된다
     assert e.gh.calls[0][2]["Authorization"] == "Bearer inst-token"
 
@@ -296,3 +298,19 @@ def test_comment_build_variants():
     assert "분류하지 않았다: 사유" in body and "라벨을 읽지 못함" in body
     long = comment.build([{"job_name": "j", "status": "ok", "label": "other", "evidence": "x" * 1000, "same_provider": True}])
     assert "…" in long and "같은 제공사" in long and len(long) < 1500
+
+
+def test_repository_events_project_resolution_and_own_workflow_is_skipped():
+    e = Env()
+    added = {"action": "added", "installation": {"id": 99, "account": {"login": "o"}},
+             "repositories_added": [{"id": 1, "full_name": "o/r", "private": True}], "repositories_removed": []}
+    assert e.handler.handle(delivery(added, did="r-1", event="installation_repositories"))["outcome"] == "repositories_updated"
+    e.store.repositories[1]["project_id"] = "pid"
+    own = run_payload()
+    own["workflow_run"]["path"] = ".github/workflows/arg-pr-eval.yml@refs/heads/x"
+    assert e.handler.handle(delivery(own, did="r-2"))["outcome"] == "ignored_arg_workflow" and not e.gh.calls
+    e.handler.handle(delivery(run_payload(), did="r-3"))
+    assert e.store.failures[(44121251122, 555)]["project_id"] == "pid"
+    removed = {"action": "removed", "installation": {"id": 99}, "repositories_removed": [{"id": 1, "full_name": "o/r"}]}
+    e.handler.handle(delivery(removed, did="r-4", event="installation_repositories"))
+    assert e.store.repository("o/r") is None

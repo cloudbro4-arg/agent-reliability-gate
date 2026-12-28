@@ -5,9 +5,11 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 API = "https://api.github.com"
 MARKER = "<!-- arg-github-app:failure -->"
@@ -80,3 +82,60 @@ class GitHubClient:
         if status not in (200, 201):
             raise PermissionError(f"PR 코멘트를 쓰지 못했다(HTTP {status}); Pull requests 쓰기 권한을 확인한다")
         return d["id"]
+
+    # ------------------------------------------------------------------ 저장소 목록·연결 PR(#506, #517)
+    def _expect(self, status: int, what: str, ok=(200, 201)) -> None:
+        if status == 403:
+            raise PermissionError(f"{what}: 권한이 없다(Contents·Workflows·Pull requests 쓰기 권한을 확인한다)")
+        if status not in ok:
+            raise RuntimeError(f"{what} 실패(HTTP {status})")
+
+    def installation_repositories(self, token: str) -> list[dict]:
+        out: list[dict] = []
+        for page in range(1, 101):
+            status, d = self._json("GET", f"/installation/repositories?per_page=100&page={page}", token)
+            self._expect(status, "저장소 목록")
+            batch = d.get("repositories", [])
+            out += batch
+            if len(batch) < 100:
+                return out
+        return out
+
+    def repository(self, repo: str, token: str) -> dict:
+        status, d = self._json("GET", f"/repos/{repo}", token)
+        self._expect(status, "저장소 조회")
+        return {"default_branch": d["default_branch"], "private": bool(d.get("private"))}
+
+    def open_pulls(self, repo: str, token: str) -> list[dict]:
+        status, d = self._json("GET", f"/repos/{repo}/pulls?state=open&per_page=100", token)
+        self._expect(status, "PR 목록")
+        return [{"number": p["number"], "url": p.get("html_url", ""), "head": (p.get("head") or {}).get("ref", "")} for p in d or []]
+
+    def file_exists(self, repo: str, path: str, ref: str, token: str) -> bool:
+        status, _ = self._json("GET", f"/repos/{repo}/contents/{quote(path)}?ref={quote(ref, safe='')}", token)
+        if status == 404:
+            return False
+        self._expect(status, "파일 확인")
+        return True
+
+    def branch_sha(self, repo: str, branch: str, token: str) -> str:
+        status, d = self._json("GET", f"/repos/{repo}/git/ref/heads/{quote(branch)}", token)
+        self._expect(status, "기본 브랜치 조회")
+        return d["object"]["sha"]
+
+    def create_branch(self, repo: str, branch: str, sha: str, token: str) -> None:
+        status, _ = self._json("POST", f"/repos/{repo}/git/refs", token, {"ref": f"refs/heads/{branch}", "sha": sha})
+        self._expect(status, "브랜치 만들기")
+
+    def delete_branch(self, repo: str, branch: str, token: str) -> None:
+        self._json("DELETE", f"/repos/{repo}/git/refs/heads/{quote(branch)}", token)
+
+    def create_file(self, repo: str, path: str, content: str, branch: str, message: str, token: str) -> None:
+        body = {"message": message, "branch": branch, "content": base64.b64encode(content.encode("utf-8")).decode("ascii")}
+        status, _ = self._json("PUT", f"/repos/{repo}/contents/{quote(path)}", token, body)
+        self._expect(status, "파일 쓰기")
+
+    def create_pull(self, repo: str, title: str, head: str, base: str, body: str, token: str) -> tuple[int, str]:
+        status, d = self._json("POST", f"/repos/{repo}/pulls", token, {"title": title, "head": head, "base": base, "body": body})
+        self._expect(status, "PR 만들기")
+        return d["number"], d.get("html_url", "")

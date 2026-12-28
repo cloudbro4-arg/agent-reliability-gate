@@ -10,6 +10,24 @@ class MemoryStore:
         self.deliveries: dict[str, tuple[str, str]] = {}
         self.installations: dict[int, dict] = {}
         self.failures: dict[tuple[int, int], dict] = {}
+        self.repositories: dict[int, dict] = {}
+        self.slugs: dict = {}
+
+    def upsert_repository(self, installation_id: int, repo_id: int, full_name: str, private: bool, active: bool = True) -> None:
+        old = self.repositories.get(repo_id, {"project_id": None})
+        self.repositories[repo_id] = {**old, "installation_id": installation_id, "repo_id": repo_id, "full_name": full_name,
+                                      "private": private, "active": active}
+
+    def repository(self, full_name: str) -> dict | None:
+        return next((r for r in self.repositories.values() if r["full_name"] == full_name and r["active"]), None)
+
+    def deactivate_repositories(self, installation_id: int) -> None:
+        for r in self.repositories.values():
+            if r["installation_id"] == installation_id:
+                r["active"] = False
+
+    def project_slug(self, project_id) -> str | None:
+        return self.slugs.get(project_id)
 
     def seen(self, delivery_id: str) -> bool:
         return delivery_id in self.deliveries
@@ -42,6 +60,32 @@ class SqlStore:
 
     def __init__(self, db):
         self.db = db
+
+    def upsert_repository(self, installation_id: int, repo_id: int, full_name: str, private: bool, active: bool = True) -> None:
+        from sqlalchemy import select
+        from ..db.models import GithubRepository
+        r = self.db.scalar(select(GithubRepository).where(GithubRepository.repo_id == repo_id))
+        if r is None:
+            self.db.add(GithubRepository(installation_id=installation_id, repo_id=repo_id, full_name=full_name, private=private, active=active))
+        else:
+            r.installation_id, r.full_name, r.private, r.active = installation_id, full_name, private, active
+        self.db.flush()
+
+    def repository(self, full_name: str) -> dict | None:
+        from sqlalchemy import select
+        from ..db.models import GithubRepository
+        r = self.db.scalar(select(GithubRepository).where(GithubRepository.full_name == full_name, GithubRepository.active))
+        return None if r is None else {"repo_id": r.repo_id, "full_name": r.full_name, "project_id": r.project_id}
+
+    def deactivate_repositories(self, installation_id: int) -> None:
+        from sqlalchemy import update
+        from ..db.models import GithubRepository
+        self.db.execute(update(GithubRepository).where(GithubRepository.installation_id == installation_id).values(active=False))
+
+    def project_slug(self, project_id) -> str | None:
+        from ..db.models import Project
+        p = self.db.get(Project, project_id) if project_id else None
+        return p.slug if p else None
 
     def seen(self, delivery_id: str) -> bool:
         from sqlalchemy import select

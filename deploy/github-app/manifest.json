@@ -10,6 +10,8 @@
   "default_events": ["workflow_run"],
   "default_permissions": {
     "metadata": "read",
+    "contents": "write",
+    "workflows": "write",
     "actions": "read",
     "pull_requests": "write",
     "issues": "write"
