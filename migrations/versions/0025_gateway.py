@@ -5,6 +5,7 @@ Revises: 0024
 """
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision = "0025"
 down_revision = "0024"
@@ -44,7 +45,7 @@ def upgrade() -> None:
         sa.Column("project_id", sa.Uuid(), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("token_id", sa.String(128), nullable=False, unique=True),
         sa.Column("alias", sa.String(100), nullable=False),
-        sa.Column("models", sa.JSON(), nullable=False),
+        sa.Column("models", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False),
         sa.Column("max_budget_usd", sa.Float(), nullable=True),
         sa.Column("budget_duration", sa.String(10), nullable=True),
         sa.Column("created_by", sa.String(200), nullable=False),

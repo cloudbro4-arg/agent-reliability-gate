@@ -87,7 +87,7 @@ def test_only_platform_admin_can_manage_channels(api, project, net):
     assert api.post(f"/v1/notifications/channels/{cid}/test", headers=hdr("carol")).status_code == 403
     meta = api.get("/v1/notifications/meta", headers=hdr("admin")).json()
     assert {k["kind"] for k in meta["kinds"]} == {"slack", "discord", "google_chat"}
-    assert {e["event"] for e in meta["events"]} == {"gate.fail", "gate.not_ready"}
+    assert {e["event"] for e in meta["events"]} == {"gate.fail", "gate.not_ready", "budget.near_limit", "budget.exceeded"}
 
 
 @pytest.mark.parametrize("kind", list(URLS))
