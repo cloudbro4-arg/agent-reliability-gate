@@ -17,6 +17,7 @@
   arg db check                                                                      연결 + 스키마 head 검사(exit 0/1/2, CI·헬스체크용)
 설정은 환경변수(.env.example 참고). 비교는 report-only 라서 결과가 나빠도 실패 종료 코드를 내지 않는다."""
 import argparse, json, os, pathlib, shutil, sys, time
+from urllib.parse import urlsplit
 
 from . import common as ac
 from .mdutil import md_cell
@@ -1245,7 +1246,12 @@ def cmd_ci_gate(a):
     from . import ci_gate as cg
     _stdout()
     token = os.environ.get("ARG_API_TOKEN", "")
-    if not token or not a.api.startswith("https://") and not a.api.startswith("http://127.0.0.1"):
+    try:
+        u = urlsplit(a.api)
+        safe = u.scheme == "https" or u.scheme == "http" and u.hostname == "127.0.0.1"   # 평문은 이 컴퓨터로만
+    except ValueError:
+        safe = False
+    if not token or not safe:
         print("ARG_API_TOKEN 이 없거나 --api 가 https 가 아니다", file=sys.stderr)
         return 2
     try:

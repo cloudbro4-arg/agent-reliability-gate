@@ -131,3 +131,21 @@ def test_old_server_422_gets_a_redeploy_hint():
     base, head = _docs()
     with pytest.raises(cg.CiGateError, match="서버 재배포가 필요"):
         cg.evaluate(Reject(), "p", "d", "pol", base, head)
+
+
+@pytest.mark.parametrize("api", ["http://127.0.0.1.attacker.example", "http://127.0.0.1@attacker.example", "http://127.0.0.10", "http://["])
+def test_cli_does_not_send_token_over_plaintext_to_lookalike_hosts(api, monkeypatch):
+    # 평문 HTTP 는 이 컴퓨터(127.0.0.1)로만 허용한다. 주소 앞부분만 비교하면 바깥 호스트로 토큰이 나간다.
+    sent = []
+    monkeypatch.setenv("ARG_API_TOKEN", "t" * 20)
+    monkeypatch.setattr(cg, "http_client", lambda url, token: sent.append(url) or FakeServer("warn"))
+    rc = cli.main(["ci-gate", "--api", api, "--project", "p", "--dataset-id", "d", "--policy-id", "pol",
+                   "--base", str(FX / "base.json"), "--head", str(FX / "head.json")])
+    assert rc == 2 and sent == []
+
+
+def test_cli_allows_plaintext_to_local_server(monkeypatch):
+    monkeypatch.setenv("ARG_API_TOKEN", "t" * 20)
+    monkeypatch.setattr(cg, "http_client", lambda url, token: FakeServer("warn"))
+    assert cli.main(["ci-gate", "--api", "http://127.0.0.1:8000", "--project", "p", "--dataset-id", "d", "--policy-id", "pol",
+                     "--base", str(FX / "base.json"), "--head", str(FX / "head.json")]) == 0
