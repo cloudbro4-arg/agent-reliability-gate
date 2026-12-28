@@ -1,0 +1,135 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ARG on one EC2 instance (K3s, HTTPS, bundled PostgreSQL). For trial use - data lives on the instance disk.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC (the default VPC works)
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet in that VPC
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    Description: x86_64 with at least 2 vCPU and 4 GiB
+  DomainName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^[A-Za-z0-9.-]*$'
+    Description: Your domain. Point its A record to the output address. Empty uses <address>.nip.io
+  WebCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: Who may open the console over HTTPS
+  RepoRef:
+    Type: String
+    Default: main
+    AllowedPattern: '^[A-Za-z0-9._/-]+$'
+    Description: Branch, tag or commit to install
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+
+Conditions:
+  UseNip:
+    Fn::Equals: [{ Ref: DomainName }, '']
+
+Resources:
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ARG web only. No SSH - use Session Manager.
+      VpcId: { Ref: VpcId }
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: certificate check and https redirect }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: { Ref: WebCidr }, Description: console }
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - Fn::Sub: 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [{ Ref: Role }]
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+
+  Ready:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: { Ref: UbuntuAmi }
+      InstanceType: { Ref: InstanceType }
+      SubnetId: { Ref: SubnetId }
+      SecurityGroupIds: [{ Ref: SecurityGroup }]
+      IamInstanceProfile: { Ref: InstanceProfile }
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 40, VolumeType: gp3, Encrypted: true }
+      Tags: [{ Key: Name, Value: { Ref: 'AWS::StackName' } }]
+      UserData:
+        Fn::Base64:
+          Fn::Sub:
+            - |
+              #!/bin/bash
+              set -euo pipefail
+              report() { curl -fsS -X PUT -H 'Content-Type:' --data-binary "{\"Status\":\"$1\",\"Reason\":\"$2\",\"UniqueId\":\"arg\",\"Data\":\"$2\"}" '${Ready}'; }
+              trap 'report FAILURE "install failed, see /var/log/cloud-init-output.log"' ERR
+              # wait until the fixed address is attached, so the certificate check reaches this server
+              token=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 900')
+              until [ "$(curl -fsS -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/public-ipv4 || true)" = "${Address}" ]; do sleep 5; done
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y git curl openssl
+              git clone https://github.com/cloudbro4-arg/agent-reliability-gate.git /opt/arg
+              git -C /opt/arg checkout '${RepoRef}'
+              HOST='${Host}' /opt/arg/scripts/install_server.sh
+              report SUCCESS ready
+            - Host:
+                Fn::If:
+                  - UseNip
+                  - Fn::Sub: '${Address}.nip.io'
+                  - { Ref: DomainName }
+
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: { Fn::GetAtt: [Address, AllocationId] }
+      InstanceId: { Ref: Server }
+
+  Installed:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: [Server, AddressAssociation]
+    Properties:
+      Handle: { Ref: Ready }
+      Timeout: '1500'
+
+Outputs:
+  Url:
+    Value:
+      Fn::If:
+        - UseNip
+        - Fn::Sub: 'https://${Address}.nip.io'
+        - Fn::Sub: 'https://${DomainName}'
+  Address:
+    Value: { Ref: Address }
+  Connect:
+    Description: Shell on the server (no SSH key needed)
+    Value:
+      Fn::Sub: 'aws ssm start-session --region ${AWS::Region} --target ${Server}'
+  AdminPassword:
+    Description: Run this on the server to read the temporary admin password
+    Value: "sudo k3s kubectl -n arg get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo"
