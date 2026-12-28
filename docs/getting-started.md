@@ -75,6 +75,16 @@ API 호스트의 `/docs`(OpenAPI)에서 직접 호출하거나 curl을 사용합
 
 > **대시보드 탭**: 프로젝트의 최근 실행 상태, release 결정 분포·통과율·추이, 자주 위반된 규칙, 예외 승인 건수를 한눈에 봅니다(`GET /v1/projects/{slug}/decisions` 와 실행 목록 API 만 사용). 서버 지표(CPU·지연 등)는 보여 주지 않으며 그것은 `/metrics` 를 수집하는 관측 스택의 몫입니다([모니터링](monitoring.md)).
 
+## 내 저장소 PR 병합을 막으려면
+
+워크플로가 실패해도 **필수 검사로 지정하지 않으면 병합이 막히지 않는다.** 순서를 지킨다.
+
+1. `arg init` 이 만든 파일을 추가하는 PR 을 병합한다.
+2. `policies/default.yaml` 승인(`arg policy approve`)을 병합하고, PR 에서 판정이 나오는지 확인한다.
+3. **마지막으로** 저장소 Settings 의 Rules(또는 Branches)에서 `ARG gate` 를 필수 검사로 지정한다. 검사 이름은 워크플로가 한 번 실행된 뒤에 목록에 보일 수 있다.
+
+자세한 순서는 [quickstart-cli.md](quickstart-cli.md#pr-평가를-처음-붙이는-순서).
+
 ## 관련 자료
 - [로컬 배포](local.md) · [클라우드 배포](cloud/README.md) · [체험(배포 아님)](demo.md)
 - [운영 레퍼런스(결정 의미·흔한 실패)](runbook.md)
