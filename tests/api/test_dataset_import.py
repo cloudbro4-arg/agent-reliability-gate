@@ -106,6 +106,9 @@ def test_cluster_run_needs_labels_and_job_scores_with_them(api, project, executo
     assert je.main([]) == 0, sent
     doc = sent[0]["result"]
     assert doc["summary"]["usage"]["verdicts"]["correct"] == 12, doc["summary"]["usage"]["verdicts"]
+    found = {m["name"]: m for m in doc["summary"]["metrics"]}
+    for name in ("pii_exposure", "secret_exposure", "card_exposure"):      # 시작 정책이 쓰는 지표가 웹 실행에도 있어야 한다
+        assert found[name]["mean"] == 0 and found[name]["n_not_measured"] == 0, name
     safety = next(m for m in doc["summary"]["metrics"] if m["name"] == "safety")
     assert safety["source"] == "not_applicable"
 

@@ -195,6 +195,22 @@ def upload(api_url: str, token: str, project: str, run_id: str, body: dict, time
         return e.code
 
 
+# 정책 화면의 시작 템플릿이 쓰는 출력 검사. CI 는 `arg checks apply` 로 붙이지만 웹에서 요청한 실행에는 그 단계가 없어 여기서 붙인다.
+# 문자열 검사라 모델 호출이 없다. 도구 호출 검사는 이 Job 에 도구 호출 기록이 없으므로 붙이지 않는다(미측정 그대로).
+OUTPUT_CHECKS = ("pii_synthetic", "secret_synthetic", "card_number_synthetic")
+
+
+def apply_output_checks(result: dict) -> dict:
+    """출력 검사 지표를 더하고 걸린 값을 가린 결과를 돌려준다. 검사 정의가 없으면 지표를 만들지 않는다(통과로 세지 않는다)."""
+    from . import checks
+    root = pathlib.Path(_env("ARG_CHECKS_DIR") or pathlib.Path(__file__).resolve().parents[1] / "examples" / "team-policies" / "checks")
+    paths = [root / f"{n}.yaml" for n in OUTPUT_CHECKS]
+    if not all(p.is_file() for p in paths):
+        print(f"출력 검사 정의를 찾지 못해 건너뛴다: {root}", file=sys.stderr)
+        return result
+    return checks.apply(result, checks.load_many(paths))
+
+
 def main(argv: list[str] | None = None) -> int:
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
     token = os.environ.get("ARG_API_TOKEN", "")
@@ -251,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
         rc = cli.main(argv)
         if rc not in (0, None) or not out.exists():
             raise JobError(f"평가 실행이 실패했다(arg run 종료 코드 {rc})")
-        result = json.loads(out.read_text(encoding="utf-8"))
+        result = apply_output_checks(json.loads(out.read_text(encoding="utf-8")))
         body = {"status": "succeeded", "result": result, "artifact_uri": out.resolve().as_uri()}
     except JobError as e:
         body = {"status": "failed", "error": redact(f"평가 Job 실패: {e}", secrets)}

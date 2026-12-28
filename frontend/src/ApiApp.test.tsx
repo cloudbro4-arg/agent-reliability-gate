@@ -227,7 +227,7 @@ describe('빈 상태 안내(#20)', () => {
     }))
     render(<ApiApp />)
     await waitFor(() => expect(screen.getByText(/비교 기록이 없습니다/)).toBeInTheDocument())
-    expect(screen.getByText(/POST \/v1\/projects\/\{slug\}\/comparisons/)).toBeInTheDocument()
+    expect(screen.getByText(/'비교 만들기'\(evaluator 이상\)/)).toBeInTheDocument()
   })
 
   it('데이터가 있으면 빈 상태 안내를 내지 않는다', async () => {

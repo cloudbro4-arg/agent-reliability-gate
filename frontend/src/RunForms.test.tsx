@@ -13,6 +13,14 @@ beforeEach(() => vi.restoreAllMocks())
 afterEach(() => vi.restoreAllMocks())
 
 describe('NewRunForm', () => {
+  it('게이트웨이에 등록된 모델을 고를 수 있게 보인다', async () => {
+    vi.spyOn(api, 'datasets').mockResolvedValue(DS)
+    vi.spyOn(api, 'prompts').mockResolvedValue([])
+    vi.spyOn(api, 'gatewayStatus').mockResolvedValue({ enabled: true, public_url: null, reachable: true, models: [{ model: 'team-small', priced: true }], max_budget_usd: null, budget_duration: null, spend_usd: 0, budget_reset_at: null })
+    render(<NewRunForm slug="p1" onDone={vi.fn()} />)
+    await waitFor(() => expect(document.querySelector('#model-names option[value="team-small"]')).not.toBeNull())
+  })
+
   it('기본은 클러스터 실행을 요청한다', async () => {
     vi.spyOn(api, 'datasets').mockResolvedValue(DS)
     const create = vi.spyOn(api, 'createRun').mockResolvedValue({ ...run('r1', { status: 'running' }), warnings: [] })

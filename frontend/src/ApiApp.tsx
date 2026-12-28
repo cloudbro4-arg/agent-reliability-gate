@@ -226,20 +226,20 @@ export function NoProjectsHelp({ canCreate, onCreated }: { canCreate?: boolean; 
           <div className="info-card">
             <h3 className="info-card-title">① 프로젝트 만들기</h3>
             <ul>
-              <li>관리자 토큰으로 <code>POST /projects</code></li>
+              <li>{canCreate ? "위 '첫 프로젝트 만들기'에 이름과 식별자 입력" : '플랫폼 관리자가 로그인해 만듭니다'}</li>
             </ul>
           </div>
           <div className="info-card">
             <h3 className="info-card-title">② 멤버 추가</h3>
             <ul>
-              <li><code>POST /projects/&#123;slug&#125;/members</code></li>
+              <li>웹 화면은 없습니다: <code>POST /v1/projects/&#123;slug&#125;/members</code></li>
               <li>등록해야 목록에 보임</li>
             </ul>
           </div>
           <div className="info-card">
             <h3 className="info-card-title">③ 다음 순서</h3>
             <ul>
-              <li>데이터셋 → 정책 → 실행</li>
+              <li>데이터셋 → 승인 → 정책 → 프롬프트 → 실행</li>
               <li>전체 예시: <code>docs/getting-started.md</code></li>
             </ul>
           </div>
@@ -278,7 +278,7 @@ function Approvals({ slug, role }: { slug: string; role: string }) {
         title={ready ? `승인 ${ok}/${total} 완료 — 결정을 계산할 수 있습니다` : `승인 ${ok}/${total} — 미승인이 있으면 결정이 판정 불가(not_ready)로 CI 를 막습니다`} />
       <Split>
         <Panel title="데이터셋" id="appr-ds" aside={`${okDs}/${dsRows.length} 승인`}>
-          {dsRows.length === 0 && ds.data ? <EmptyLine>등록된 데이터셋이 없습니다. <code>POST /v1/projects/&#123;slug&#125;/datasets</code></EmptyLine> : (
+          {dsRows.length === 0 && ds.data ? <EmptyLine>등록된 데이터셋이 없습니다. '데이터셋' 탭에서 케이스를 올립니다.</EmptyLine> : (
             <ul className="item-list">
               {dsRows.map((d) => (
                 <li key={d.id} className="item">
@@ -346,7 +346,7 @@ function Runs({ slug, role, onChange }: { slug: string; role: string; onChange: 
       </KpiGrid>
       <Panel title="실행 목록" id="runs-list" flush aside={`최근 ${rows.length}건`}>
         {runs.data?.length === 0 ? (
-          <EmptyLine>실행 기록이 없습니다. 위 '새 실행' 또는 <code>POST /v1/projects/&#123;slug&#125;/runs</code> 로 요청합니다(데이터셋이 먼저 등록되어 있어야 합니다).</EmptyLine>
+          <EmptyLine>실행 기록이 없습니다. 위 '새 실행'에서 요청합니다(데이터셋이 먼저 등록되어 있어야 합니다).</EmptyLine>
         ) : (
           <table className="cases">
             <thead><tr><th>ref</th><th>모델 / 프롬프트</th><th>실행 방식</th><th>상태</th><th></th></tr></thead>
@@ -413,7 +413,7 @@ function Comparisons({ slug, role, cmps, cmpId, setCmpId }: {
       <Err msg={cmps.error} />
       <Loading show={!cmps.data && !cmps.error} />
       {cmps.data?.length === 0 && (
-        <Panel><EmptyLine>비교 기록이 없습니다. base·head 실행이 모두 <strong>성공</strong>한 뒤 <code>POST /v1/projects/&#123;slug&#125;/comparisons</code> 로 만듭니다(실행 상태는 '실행' 탭).</EmptyLine></Panel>
+        <Panel><EmptyLine>비교 기록이 없습니다. base·head 실행이 모두 <strong>성공</strong>한 뒤 '비교 만들기'(evaluator 이상)에서 만듭니다(실행 상태는 '실행' 탭).</EmptyLine></Panel>
       )}
       {selected && <ComparisonView key={selected.id} slug={slug} row={selected} role={role} />}
     </div>

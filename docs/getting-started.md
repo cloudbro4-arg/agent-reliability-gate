@@ -59,7 +59,7 @@ kubectl -n <namespace> logs job/<release>-bootstrap-admin
 | 실행 2회(base·head) | 실행 | `POST /v1/projects/{slug}/runs` |
 | 비교·결정 | 비교·결정 | `POST /v1/projects/{slug}/comparisons`, `.../decision` |
 
-케이스 파일은 한 줄에 케이스 하나인 JSONL 입니다(`id`, `evidence`, `expected_root_cause`). 최대 5MB, 2,000건입니다. 라벨 집합은 데이터셋을 만들 때 정하고 바꿀 수 없습니다. 라벨이 없는 데이터셋은 서버가 실행하는 평가를 만들 수 없습니다(CI 결과 업로드용 실행은 가능합니다). 업로드한 사람이 approver 이상이면 같은 사람이 승인할 수 있습니다.
+케이스 파일은 한 줄에 케이스 하나인 JSONL 입니다(필수 필드 `id`, `category`, `evidence`, `expected_root_cause`. 예: `{"id": "c1", "category": "refund", "evidence": "환불해 주세요", "expected_root_cause": "refund"}`). `category` 는 케이스를 묶는 이름이고 분류 과제에서는 정답과 같게 써도 됩니다. 최대 5MB, 2,000건입니다. 라벨 집합은 데이터셋을 만들 때 정하고 바꿀 수 없습니다. 라벨이 없는 데이터셋은 서버가 실행하는 평가를 만들 수 없습니다(CI 결과 업로드용 실행은 가능합니다). 업로드한 사람이 approver 이상이면 같은 사람이 승인할 수 있습니다.
 
 ## REST API로 데이터 시드
 

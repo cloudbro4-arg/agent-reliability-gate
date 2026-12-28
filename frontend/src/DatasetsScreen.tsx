@@ -16,7 +16,7 @@ export function DatasetsScreen({ slug, role }: { slug: string; role: string }) {
   useEffect(load, [slug])
   return (
     <div className="stack">
-      <PageHeader eyebrow="DATASETS" title="데이터셋" desc="케이스 파일과 라벨 집합을 올리고 승인합니다. 라벨 집합은 만든 뒤에 바꿀 수 없습니다." />
+      <PageHeader eyebrow="DATASETS" title="데이터셋" desc="케이스 파일(줄마다 id·category·evidence·expected_root_cause)과 라벨 집합을 올리고 승인합니다. 라벨 집합은 만든 뒤에 바꿀 수 없습니다." />
       {error && <p role="alert" className="muted">{error}</p>}
       <Split ratio="3-2">
         <Panel title="등록된 데이터셋" id="ds-list" flush>

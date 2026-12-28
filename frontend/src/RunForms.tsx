@@ -12,6 +12,7 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
   const [model, setModel] = useState('')
   const [promptId, setPromptId] = useState('')
   const [prompts, setPrompts] = useState<PromptRow[]>([])
+  const [models, setModels] = useState<string[]>([])
   const [repeats, setRepeats] = useState(3)
   const [judge, setJudge] = useState('')
   const [execute, setExecute] = useState(true)
@@ -22,6 +23,7 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
     let live = true
     api.datasets(slug).then((d) => { if (live) { setDatasets(d); setDatasetId((cur) => cur || d[0]?.id || '') } }).catch((e) => live && setMsg(errText(e)))
     api.prompts(slug).then((p) => { if (live && Array.isArray(p)) setPrompts(p) }).catch(() => { /* 목록이 없어도 직접 입력할 수 있다 */ })
+    api.gatewayStatus(slug).then((g) => { if (live && Array.isArray(g?.models)) setModels(g.models.map((m) => m.model)) }).catch(() => { /* 게이트웨이가 없으면 직접 입력한다 */ })
     return () => { live = false }
   }, [slug])
 
@@ -41,7 +43,7 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
     } catch (err) { setMsg(errText(err)) } finally { setBusy(false) }
   }
 
-  if (datasets && datasets.length === 0) return <p className="muted">데이터셋이 없어 실행을 만들 수 없습니다. 먼저 데이터셋을 등록하세요(API <code>POST /v1/projects/{slug}/datasets</code>).</p>
+  if (datasets && datasets.length === 0) return <p className="muted">데이터셋이 없어 실행을 만들 수 없습니다. 먼저 '데이터셋' 탭에서 케이스를 올립니다.</p>
   return (
     <form className="run-form" onSubmit={submit} aria-label="새 실행">
       <h3>새 실행</h3>
@@ -51,7 +53,8 @@ export function NewRunForm({ slug, onDone }: { slug: string; onDone: () => void 
       <label>ref <select aria-label="ref" value={ref} onChange={(e) => setRef(e.target.value as typeof ref)}>
         <option value="base">base</option><option value="head">head</option><option value="adhoc">adhoc</option>
       </select></label>
-      <label>모델 <input aria-label="모델" value={model} onChange={(e) => setModel(e.target.value)} placeholder="비우면 지정한 기본 모델" /></label>
+      <label>모델 <input aria-label="모델" value={model} onChange={(e) => setModel(e.target.value)} placeholder="비우면 지정한 기본 모델" list="model-names" />
+        <datalist id="model-names">{models.map((m) => <option key={m} value={m} />)}</datalist></label>
       {onlyRegistered ? (
         <label>프롬프트 <select aria-label="프롬프트" value={promptId} onChange={(e) => setPromptId(e.target.value)} required>
           <option value="">등록된 프롬프트 선택</option>{refs.map((r) => <option key={r} value={r}>{r}</option>)}
