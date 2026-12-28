@@ -212,6 +212,22 @@ export interface Starter { id: string; label: string; help: string; mode: 'enfor
 export interface PolicyCatalog { metrics: CatalogMetric[]; checks: CatalogCheck[]; starters: Starter[] }
 export interface PolicyCheckResult { ok: boolean; spec: PolicySpec | null; error: string | null }
 
+export interface GatewayStatus {
+  enabled: boolean; public_url: string | null; reachable: boolean | null; models: { model: string; priced: boolean }[]
+  max_budget_usd: number | null; budget_duration: string | null; spend_usd: number | null; budget_reset_at: string | null
+}
+export interface GatewayKeyRow {
+  id: string; alias: string; models: string[]; max_budget_usd: number | null; budget_duration: string | null
+  created_by: string; created_at: string; revoked_at: string | null; revoked_by: string | null
+}
+export interface GatewayUsageRow { name: string; spend: number; prompt_tokens: number; completion_tokens: number; api_requests: number; failed_requests: number }
+export interface GatewayUsage { from: string; to: string; models: GatewayUsageRow[]; keys: GatewayUsageRow[] }
+export interface GatewayModelRow {
+  id: string; model: string; provider_id: string; provider: string | null; input_per_1m: number | null; output_per_1m: number | null
+  status: string; error: string | null
+}
+export interface GatewayModels { configured: boolean; models: GatewayModelRow[] }
+
 const p = (slug: string) => `/projects/${encodeURIComponent(slug)}`
 export const api = {
   projects: () => call<Project[]>('GET', '/projects'),
@@ -244,6 +260,19 @@ export const api = {
   cancelRun: (s: string, id: string) => call<RunRow>('POST', `${p(s)}/runs/${id}/cancel`),
   retryRun: (s: string, id: string) => call<RunRow>('POST', `${p(s)}/runs/${id}/retry`),
   createRun: (s: string, body: RunCreate) => call<RunCreated>('POST', `${p(s)}/runs`, body),
+  gatewayStatus: (s: string) => call<GatewayStatus>('GET', `${p(s)}/gateway`),
+  setGatewayBudget: (s: string, max_budget_usd: number | null, budget_duration: string | null) =>
+    call<unknown>('PUT', `${p(s)}/gateway/budget`, { max_budget_usd, budget_duration }),
+  gatewayKeys: (s: string) => call<GatewayKeyRow[]>('GET', `${p(s)}/gateway/keys`),
+  createGatewayKey: (s: string, body: { alias: string; models: string[]; max_budget_usd: number | null; budget_duration: string | null }) =>
+    call<GatewayKeyRow & { key: string }>('POST', `${p(s)}/gateway/keys`, body),
+  revokeGatewayKey: (s: string, id: string) => call<GatewayKeyRow>('DELETE', `${p(s)}/gateway/keys/${id}`),
+  gatewayUsage: (s: string) => call<GatewayUsage>('GET', `${p(s)}/gateway/usage`),
+  gatewayModels: () => call<GatewayModels>('GET', '/llm/gateway'),
+  putGatewayModel: (body: { provider_id: string; model_id: string; input_per_1m: number | null; output_per_1m: number | null }) =>
+    call<GatewayModelRow>('POST', '/llm/gateway/models', body),
+  retryGatewayModel: (id: string) => call<GatewayModelRow>('POST', `/llm/gateway/models/${id}/sync`),
+  deleteGatewayModel: (id: string) => call<unknown>('DELETE', `/llm/gateway/models/${id}`),
   createComparison: (s: string, baseRunId: string, headRunId: string) =>
     call<ComparisonRow>('POST', `${p(s)}/comparisons`, { base_run_id: baseRunId, head_run_id: headRunId }),
   audit: (s: string, limit = 100, offset = 0) => call<AuditRow[]>('GET', `${p(s)}/audit?limit=${limit}&offset=${offset}`),
