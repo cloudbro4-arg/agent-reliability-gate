@@ -232,6 +232,8 @@ def convert(raw, ref=None, run_id=None, trace_lookup=None, route=True):
         c["_ev_flags"] = evd.flags(c.get("text") or "", logs.get(c["case_id"], ""))
         c["_ev_comb"] = evd.combine(c["_ev_rule"], (_scores(c).get("evidence") or {}).get("score"), weights)
         c["_ev_src"] = _combined_source(c["_ev_rule"], (_scores(c).get("evidence") or {}).get("score"), weights)
+    any_tools = any(c.get("tool_calls") for c in calls)      # record_tool_call 을 한 번이라도 쓴 실행만 tool_calls 를 남긴다
+    na = not_applicable_metrics(cfg.get("not_applicable") or ())
     cases = []
     queued: set = set()         # 사람 검토 큐에 이미 올린 케이스(반복 중 처음 걸린 것만)
     review = review_settings(cfg)
@@ -277,6 +279,9 @@ def convert(raw, ref=None, run_id=None, trace_lookup=None, route=True):
             {"name": "cost", "domain": "operations", "value": cost, "unit": "usd", "direction": "lower_is_better",
              "source": "gateway", "availability": "measured" if cost is not None else "missing"},
         ]
+        for i, m in enumerate(metrics):
+            if m["name"] in na:
+                metrics[i] = {**{k: v for k, v in m.items() if k != "reason"}, "value": None, "source": "not_applicable", "availability": "not_applicable"}
         err = corr.get("error") or evid.get("error")
         tref = None
         if trace_lookup:
@@ -285,7 +290,8 @@ def convert(raw, ref=None, run_id=None, trace_lookup=None, route=True):
                 tref = {"trace_id": tid, "url": url, "observed": obs}
         case = {
             "case_id": c["case_id"], "repeat_index": c["rep"],
-            "status": "error" if err else ("passed" if corr.get("success") else "failed"),
+            **({"tool_calls": c.get("tool_calls") or []} if any_tools else {}),
+            "status": "error" if err else ("passed" if corr.get("success") or "correctness" in na else "failed"),
             "error": err, "trace_ref": tref, "prediction": c.get("label"), "output": (c.get("text") or "")[:300],
             **({"category": c["category"]} if c.get("category") else {}),
             **({"label_source": c["label_source"]} if c.get("label_source") else {}),
@@ -376,7 +382,7 @@ def convert(raw, ref=None, run_id=None, trace_lookup=None, route=True):
         "avg_completion_tokens": _mean([c["completion_tokens"] for c in calls]) if tokens_known else None,
         "n_calls": len(calls),
         # 판정 분류(#209): 정답/오답/형식 오류/출력 잘림. 합계는 n_calls 와 같다. "틀렸다" 안에 모델 오답과 측정 문제가 섞이지 않게 한다.
-        "verdicts": {v: sum(1 for c in calls if _verdict(c, cfg) == v) for v in VERDICTS},
+        **({} if "correctness" in (cfg.get("not_applicable") or ()) else {"verdicts": {v: sum(1 for c in calls if _verdict(c, cfg) == v) for v in VERDICTS}}),
         # 출력 상한(max_tokens)에 잘린 호출. 잘리면 답이 비거나 중간에서 끊겨 정답률이 모델 실력이 아니라 상한 때문에 낮아진다(11/3 Claude: 200건 중 134건이 빈 응답)
         "n_truncated": sum(1 for c in calls if _truncated(c, cfg)),
         "truncated_rate": (sum(1 for c in calls if _truncated(c, cfg)) / len(calls)) if calls else None,
@@ -410,7 +416,20 @@ def convert(raw, ref=None, run_id=None, trace_lookup=None, route=True):
                               # 에이전트·판정 입력 길이 상한(#206). 예전 raw 에는 없어 키를 만들지 않는다(#245)
                               **({"max_input_chars": int(cfg["max_input_chars"])} if cfg.get("max_input_chars") is not None else {})},
                 "repeats": cfg["repeats"], **({"tags": cfg["tags"]} if cfg.get("tags") else {})},
-        "cases": cases, "summary": dict(summary, metrics=[m for m in summary["metrics"] if m])}
+        "cases": cases, "summary": dict(summary, metrics=[
+            ({**m, "mean": None, "stddev": None, "source": "not_applicable"} if m["name"] in na else m) for m in summary["metrics"] if m])}
+
+
+NOT_APPLICABLE = {"safety": ("safety",), "evidence": ("evidence", "evidence_rule", "evidence_combined"),
+                  "correctness": ("correctness", "correctness_macro", "format_compliance")}      # 정답 라벨이 없는 과제
+
+
+def not_applicable_metrics(names) -> set:
+    """`arg run --not-applicable` 값 -> 값을 비울 지표 이름(#513). 과제에 맞지 않는 지표를 1.0 으로 보이지 않게 한다."""
+    bad = [n for n in names if n not in NOT_APPLICABLE]
+    if bad:
+        raise ValueError(f"not_applicable 에 쓸 수 있는 값은 {', '.join(NOT_APPLICABLE)} 이다: {', '.join(bad)}")
+    return {m for n in names for m in NOT_APPLICABLE[n]}
 
 
 def schema_digest() -> str:

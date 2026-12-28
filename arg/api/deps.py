@@ -1,6 +1,8 @@
 """요청마다 쓰는 의존성: 인증된 주체, DB 세션, 프로젝트 접근 검사."""
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 from typing import Callable
 
@@ -24,6 +26,9 @@ def get_db(request: Request):
 PASSWORD_CHANGE_REQUIRED = "비밀번호를 먼저 변경해야 한다(임시 비밀번호로 로그인했다)"
 
 
+_UPLOAD_PATH = re.compile(r"^/v1/projects/[^/]+/(calls|otlp/v1/metrics)$")
+
+
 def _resolve_principal(request: Request, allow_pending_password_change: bool) -> Principal:
     header = request.headers.get("authorization", "")
     # 헤더가 있으면 그것만 본다(쿠키 폴백 금지 — opus). 틀리면 그대로 401.
@@ -34,6 +39,8 @@ def _resolve_principal(request: Request, allow_pending_password_change: bool) ->
         principal = request.app.state.auth.authenticate(token.strip())
         if principal is None:
             raise HTTPException(401, "토큰이 올바르지 않다", headers={"WWW-Authenticate": "Bearer"})
+        if principal.upload_only and not (request.method == "POST" and _UPLOAD_PATH.match(request.url.path)):
+            raise HTTPException(403, "업로드 전용 키로는 호출 기록 업로드만 할 수 있다")
         request.state.auth_via = "bearer"
         return principal
     # 헤더가 없을 때만 세션 쿠키를 본다.

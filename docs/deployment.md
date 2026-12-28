@@ -52,7 +52,7 @@ api.publicOrigin: https://<your-host>
 
 → provider 별 상세: [docs/cloud/README.md](cloud/README.md) (AWS / GCP / Zadara).
 - 비번은 기본 `revealPassword=secret`: `kubectl -n <ns> get secret <release>-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d`.
-- 데이터는 CI(GitHub Actions)가 평가 결과를 API 로 업로드하는 경로로 들어옵니다(웹은 리뷰·승인 콘솔).
+- 데이터는 CI(GitHub Actions)가 평가 결과를 API 로 업로드하는 경로로 들어옵니다(웹에서 프로젝트·데이터셋·프롬프트를 만들 수도 있습니다).
 
 ## C. 기존 인프라에 붙이기
 

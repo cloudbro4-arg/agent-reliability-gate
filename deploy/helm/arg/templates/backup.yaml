@@ -37,6 +37,13 @@ data:
     pg_dump "$URL" --format=custom --no-owner --file "$OUT"
     test -s "$OUT"
     find /backup -name 'arg-*.dump' -mtime "+${RETENTION_DAYS}" -delete
+    # 게이트웨이 DB(키·예산·사용량). 복원해도 솔트 키가 없으면 저장된 제공사 키를 복호화할 수 없으므로 솔트 키는 따로 보관한다
+    if [ -n "${ARG_LITELLM_DATABASE_URL:-}" ]; then
+      GW="/backup/litellm-$(date -u +%Y%m%dT%H%M%SZ).dump"
+      pg_dump "$ARG_LITELLM_DATABASE_URL" --format=custom --no-owner --file "$GW"
+      test -s "$GW"
+      find /backup -name 'litellm-*.dump' -mtime "+${RETENTION_DAYS}" -delete
+    fi
     echo "backup ok: $(basename "$OUT") $(wc -c < "$OUT") bytes"
   restore_check.sh: |
     #!/usr/bin/env bash
@@ -94,6 +101,11 @@ spec:
                       name: {{ .Values.backup.databaseUrlSecret.name }}
                       key: {{ .Values.backup.databaseUrlSecret.key }}
                 {{- include "arg.dbCaEnv" . | nindent 16 }}
+                {{- if and .Values.gateway.litellm.enabled .Values.gateway.litellm.database.enabled }}
+                - name: ARG_LITELLM_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef: { name: {{ .Values.gateway.litellm.database.urlSecret.name }}, key: {{ .Values.gateway.litellm.database.urlSecret.key }} }
+                {{- end }}
                 - name: RETENTION_DAYS
                   value: {{ .Values.backup.retentionDays | quote }}
               resources:

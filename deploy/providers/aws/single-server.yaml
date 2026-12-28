@@ -26,6 +26,11 @@ Parameters:
     Default: main
     AllowedPattern: '^[A-Za-z0-9._/-]+$'
     Description: Branch, tag or commit to install
+  BuildImages:
+    Type: String
+    Default: '0'
+    AllowedValues: ['0', '1']
+    Description: 1 builds images from RepoRef on the server (for a branch without published images). Takes longer
   UbuntuAmi:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
@@ -96,7 +101,7 @@ Resources:
               apt-get install -y git curl openssl
               git clone https://github.com/cloudbro4-arg/agent-reliability-gate.git /opt/arg
               git -C /opt/arg checkout '${RepoRef}'
-              HOST='${Host}' /opt/arg/scripts/install_server.sh
+              HOST='${Host}' BUILD_IMAGES='${BuildImages}' /opt/arg/scripts/install_server.sh
               report SUCCESS ready
             - Host:
                 Fn::If:
@@ -115,7 +120,7 @@ Resources:
     DependsOn: [Server, AddressAssociation]
     Properties:
       Handle: { Ref: Ready }
-      Timeout: '1500'
+      Timeout: '3600'
 
 Outputs:
   Url:

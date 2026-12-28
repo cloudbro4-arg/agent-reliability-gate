@@ -79,3 +79,26 @@ ARG 는 Trivy 를 포함하지 않는다([vuln-scan.md](vuln-scan.md)). 설치�
 3. **`arg gate` 의 `--policy` 는 필수**다. 빼면 `error: the following arguments are required: --policy`.
 4. `arg gate` 가 FAIL 로 끝나도 문서의 기대(통과)와 다르게 보일 수 있다. 위 2단계 설명대로 처음에는 정상이다.
 5. 모델 호출이 필요한 것은 실행하지 않았다: `arg run`, `pr-check --llm`, 판정 모델이 필요한 채점. 키와 게이트웨이 설정은 [setup.md](setup.md).
+
+## PR 평가를 처음 붙이는 순서
+```powershell
+pip install "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.2"
+```
+```powershell
+arg init --entry myapp.classify:run
+```
+
+1. `cases/cases.jsonl`, `cases/labels.json` 을 실제 입력과 정답으로 바꾸고, `myapp/classify.py` 의 `run(text) -> str` 을 연결한다.
+2. 만든 파일을 담은 도입 PR 을 병합한다. 도입 PR 에서는 "ARG gate" 가 NOT READY 로 실패한다(기본 브랜치에 정책이 아직 없다).
+3. `arg policy approve policies/default.yaml --by <이름> --evidence <근거> --thresholds --cases cases/cases.jsonl --yes` 결과를 병합한다.
+4. **마지막으로** 저장소 Settings 의 Rules(또는 Branches)에서 `ARG gate` 를 필수 검사로 지정한다. 지정하지 않으면 실패해도 병합이 막히지 않는다.
+
+과제별 시작: `arg init --task classification|summary|tool-agent`. 평가 종류와 비용은 [평가 목록](evaluations.md).
+
+### 케이스를 바꿀 때(ARG 서버를 쓰지 않는 경우)
+승인에는 케이스 파일의 지문이 들어 있어, 케이스와 승인을 한 PR 에서 함께 바꾸면 base 의 옛 승인과 어긋난다.
+
+1. PR 1: 새 케이스 파일로 지문을 계산해 `policies/default.yaml` 의 승인만 바꾼다(`arg policy approve ... --cases <새 파일>`). 케이스 파일은 그대로 둔다.
+2. PR 1 을 병합한다.
+3. PR 2: 케이스 파일을 바꾼다.
+4. 1 과 3 사이에 열린 다른 PR 은 NOT READY 가 된다. 이 구간을 짧게 한다.

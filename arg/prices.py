@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import sys
 
 _PRICES_FILE = pathlib.Path(__file__).with_name("prices.yaml")
 _configured: dict | None = None
@@ -18,6 +19,8 @@ def configured_prices() -> dict:
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except FileNotFoundError:
+            if os.environ.get("ARG_PRICES_FILE"):
+                print(f"[가격표 경고] ARG_PRICES_FILE 에 지정한 파일이 없다: {path} — 모든 모델의 비용이 '모름'이 된다", file=sys.stderr)
             data = {}
         models = {}
         for name, p in (data.get("models") or {}).items():

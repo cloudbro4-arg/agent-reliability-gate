@@ -105,6 +105,23 @@ def _review_cfg(path):
     return d
 
 
+def cmd_pr_comment(a):
+    from . import github_status as gs
+    _stdout()
+    try:
+        body = pathlib.Path(a.body_file).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"arg pr-comment: {e}", file=sys.stderr)
+        return 2
+    return gs.post_comment(a.repo, a.pr, body, a.marker, strict=a.strict)
+
+
+def cmd_init(a):
+    from . import init_cmd
+    _stdout()
+    return init_cmd.run(a)
+
+
 def cmd_run(a):
     from . import adapter, langfuse as lf, runner
     out = pathlib.Path(a.out) if a.out else ac.out_dir() / f"{a.ref}.json"
@@ -118,6 +135,12 @@ def cmd_run(a):
                 print(f"--{k} 는 소문자 영숫자·_- 1~64자여야 한다: {v!r}", file=sys.stderr)
                 return 2
             tags[k] = v
+    na_names = [x.strip() for x in str(getattr(a, "not_applicable", "") or "").split(",") if x.strip()]
+    try:
+        adapter.not_applicable_metrics(na_names)
+    except ValueError as e:
+        print(f"arg run: {e}", file=sys.stderr)
+        return 2
     from .budget import BudgetGuard, BudgetExceeded
     try:
         guard = BudgetGuard(a.max_cost_usd, a.max_total_tokens)
@@ -184,7 +207,7 @@ def cmd_run(a):
                          cross_recheck=a.cross_recheck, prompt_res=_agent_res, judge_set=_jset,
                          prompt_ref=a.prompt_ref, prompt_source=a.prompt_source,
                          prompt_text=(_agent_text if (_agent_res is not None or _agent_fn is not None) else None), agent_fn=_agent_fn,
-                         review=_review_cfg(a.review_config))
+                         review=_review_cfg(a.review_config), labels_path=getattr(a, "labels", None))
     except runner.CasesError as e:
         print(f"arg run: 케이스 파일을 읽지 못했다(에이전트 호출 0회): {e}", file=sys.stderr)
         return 2
@@ -194,6 +217,8 @@ def cmd_run(a):
     except runner.JudgeRunError as e:
         print(f"arg run: 판정을 하나도 쓸 수 없어 실행을 멈췄다(결과 파일은 쓰지 않음). 판정 모델 이름·키·게이트웨이를 확인할 것: {e}", file=sys.stderr)
         return 1
+    if na_names:
+        raw["config"]["not_applicable"] = na_names      # raw 에 남겨 `arg convert` 로 다시 만들어도 유지한다
     _w(out.with_suffix(".raw.json"), raw)
     checker = None
     if not a.no_trace:
@@ -502,7 +527,8 @@ def cmd_rubric(a):
             for ln in pathlib.Path(a.inputs).read_text(encoding="utf-8").splitlines():
                 if ln.strip():
                     o = json.loads(ln)
-                    inputs[o["case_id"]] = str(o["input"])
+                    cid = o["case_id"] if "case_id" in o else o["id"]          # 케이스 파일(cases.jsonl)을 그대로 줘도 된다
+                    inputs[cid] = str(o["input"] if "input" in o else o["evidence"])
     except (OSError, ValueError, KeyError, _yaml.YAMLError) as e:
         print(f"입력 오류: {e}", file=sys.stderr)
         return 2
@@ -530,7 +556,7 @@ def cmd_convert(a):
 def cmd_rescore(a):
     from . import rescore as rs
     try:
-        raw, rep = rs.rescore(_r(a.raw), a.cases)
+        raw, rep = rs.rescore(_r(a.raw), a.cases, a.labels)
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(f"재채점 실패: {e}", file=sys.stderr)
         return 2
@@ -1256,7 +1282,8 @@ def cmd_ci_gate(a):
         return 2
     try:
         base, head = (json.loads(pathlib.Path(p).read_text(encoding="utf-8")) for p in (a.base, a.head))
-        res = cg.evaluate(cg.http_client(a.api, token), a.project, a.dataset_id, a.policy_id, base, head)
+        res = cg.evaluate(cg.http_client(a.api, token), a.project, a.dataset_id, a.policy_id, base, head,
+                          cg.source_of(a.repo, a.pr, a.base_sha), cg.source_of(a.repo, a.pr, a.head_sha))
     except (OSError, ValueError, KeyError) as e:
         print(f"입력을 읽지 못했다: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
@@ -1269,6 +1296,8 @@ def cmd_ci_gate(a):
     if a.out:
         _w(a.out, res)
     md = cg.markdown(res, a.api, a.project, a.base_sha or "", a.head_sha or "")
+    if a.repo and a.pr:
+        md = f"{md.rstrip()}\n\n{cg.repository_link(a.api, a.project, a.repo, a.pr)}\n"
     if a.md:
         pathlib.Path(a.md).parent.mkdir(parents=True, exist_ok=True)
         pathlib.Path(a.md).write_text(md, encoding="utf-8")
@@ -1414,6 +1443,18 @@ def main(argv=None):
     sg.add_argument("--ids", help="감사 대상 id 목록 CSV(id 열). 없으면 전체")
     sg.add_argument("--out", required=True, help="출력(.csv 또는 .json)")
     sg.set_defaults(fn=cmd_datasets_suggest)
+    prc = sub.add_parser("pr-comment", help="PR 에 판정 코멘트를 만들거나 갱신한다(gh CLI 와 GH_TOKEN 필요)")
+    prc.add_argument("--repo", required=True); prc.add_argument("--pr", type=int, required=True)
+    prc.add_argument("--body-file", required=True); prc.add_argument("--marker", default="<!-- arg-pr-eval -->")
+    prc.add_argument("--strict", action="store_true", help="게시 실패를 종료 코드 1 로")
+    prc.set_defaults(fn=cmd_pr_comment)
+    ini = sub.add_parser("init", help="내 저장소에 케이스, 시작 정책, PR 평가 워크플로를 만든다(있는 파일은 덮어쓰지 않는다). 제공사 키 설정은 `arg setup`")
+    ini.add_argument("--dir", default=".", help="대상 저장소 폴더")
+    ini.add_argument("--task", choices=("classification", "summary", "tool-agent"), default="classification")
+    ini.add_argument("--entry", help="평가할 내 함수 `모듈:함수`")
+    ini.add_argument("--max-run-tokens", type=int, help="실행 1회의 토큰 상한 규칙을 켠다")
+    ini.add_argument("--dry-run", action="store_true", help="만들 파일만 보여 준다")
+    ini.set_defaults(fn=cmd_init)
     st = sub.add_parser("setup", help="사용할 제공사·판정 모델을 고르고 키 설정을 안내한다(기본은 계획만 출력, 파일은 --write 를 줄 때만 쓴다)")
     st.add_argument("--providers", help="쓸 제공사(쉼표): upstage,openai,anthropic,google")
     st.add_argument("--main", help="메인 판정 모델(없으면 추천)"); st.add_argument("--cross", help="교차 판정 모델(없으면 추천, none 이면 끔)")
@@ -1464,6 +1505,8 @@ def main(argv=None):
     r.add_argument("--limit", type=int, default=0); r.add_argument("--max-tokens", type=int, default=120)
     r.add_argument("--max-input-chars", type=int, default=ac.DEFAULT_MAX_INPUT_CHARS, help="케이스 입력(로그)의 글자 수 상한(#201). 넘으면 앞 20%%와 뒤를 남기고 중간을 생략하며 결과에 표시한다. 0 이면 끔")
     r.add_argument("--temperature", type=float, default=0.0); r.add_argument("--out")
+    r.add_argument("--labels", help="라벨 집합 파일(JSON 문자열 배열). 없으면 케이스 파일 옆의 labels.json")
+    r.add_argument("--not-applicable", default="", help="이 과제에 해당 없는 지표(쉼표 구분: safety,evidence,correctness). 값을 비우고 '해당 없음'으로 표시한다")
     r.add_argument("--no-trace", "--no-langfuse", dest="no_trace", action="store_true", help="trace(관측) 확인·큐 적재 건너뜀(--no-langfuse 는 하위호환 별칭)")
     r.add_argument("--queue", action="store_true", help="사람 검토 대상을 trace 큐(human-review)에 추가")
     r.add_argument("--flush-wait", type=int, default=15, help="trace 수집 대기(초)")
@@ -1478,6 +1521,7 @@ def main(argv=None):
 
     rs_ = sub.add_parser("rescore", help="저장된 응답을 새 정답(accept 포함)으로 모델 호출 없이 재채점")
     rs_.add_argument("--raw", required=True); rs_.add_argument("--cases", required=True); rs_.add_argument("--out", required=True)
+    rs_.add_argument("--labels", help="라벨 집합 파일. 없으면 케이스 파일 옆의 labels.json")
     rs_.set_defaults(fn=cmd_rescore)
     sp_ = sub.add_parser("split", help="케이스 파일을 공개/비공개로 결정적 분리(sha256(seed+id))")
     sp_.add_argument("--cases", required=True); sp_.add_argument("--out-dir", required=True)
@@ -1544,7 +1588,7 @@ def main(argv=None):
     cig.add_argument("--api", required=True, help="ARG API 주소(https)"); cig.add_argument("--project", required=True)
     cig.add_argument("--dataset-id", required=True); cig.add_argument("--policy-id", required=True)
     cig.add_argument("--base", required=True); cig.add_argument("--head", required=True)
-    cig.add_argument("--base-sha"); cig.add_argument("--head-sha"); cig.add_argument("--out"); cig.add_argument("--md")
+    cig.add_argument("--base-sha"); cig.add_argument("--head-sha"); cig.add_argument("--repo", help="owner/name. 서버에 저장소별 기록을 남긴다"); cig.add_argument("--pr", type=int); cig.add_argument("--out"); cig.add_argument("--md")
     cig.add_argument("--allow-not-ready", action="store_true", help="0단계(보고만): 승인 전이라 not_ready 인 결정을 종료 코드 0 으로 둔다. fail(하락·상한 위반)은 풀리지 않는다")
     cig.set_defaults(fn=cmd_ci_gate)
     rjd = sub.add_parser("rejudge", help="저장된 출력(raw)을 다른 판정 모델로 다시 채점(#187, 판정 호출 비용 발생)")

@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import compare as cp
+from .. import dataset_file as df
 from .. import human_queue as hq
 from .. import notify
 from .. import versions as ver
@@ -24,7 +25,7 @@ from .. import policy as pol
 from .. import review as rv
 from . import observability as obs
 from ..db.models import (AnnotationQueue, AnnotationQueueItem, AnnotationStatus, AuditLog, Comparison, Dataset, DatasetItem,
-                         Decision, EvaluationRun, Executor, Member, MembershipInvitation, Policy, Project, Prompt, PromptLabel,
+                         Decision, EvaluationRun, Executor, GithubRepository, Member, MembershipInvitation, Policy, Project, Prompt, PromptLabel,
                          ReleaseDecision, Role, RunRef, RunStatus, ScoreConfig, ScoreDataType)
 from ..db.scores import validate_score
 from ..db.tenancy import ensure_default_org
@@ -36,7 +37,7 @@ from .deps import Ctx, get_db, get_principal, project_access
 from .results import slim
 from .rolecomp import accessible_projects_clause, effective_accessors
 from .schemas import (AnnotationQueueIn, ApiKeyIn, ApprovalIn, BudgetIn, ComparisonIn, DatasetIn, DatasetItemIn, DecisionIn,
-                      InvitationAcceptIn, InvitationIn, MemberIn, OutcomeIn, OverrideIn, PolicyCheckIn, PolicyIn, ProjectIn, PromptIn, PromptLabelIn,
+                      DatasetImportIn, DatasetLabelsIn, InvitationAcceptIn, InvitationIn, MemberIn, OutcomeIn, OverrideIn, PolicyCheckIn, PolicyIn, ProjectIn, PromptIn, PromptLabelIn,
                       QueueCompleteIn, QueuePopulateIn, ReviewIn, RunIn, RunResultIn, ScoreConfigIn)
 
 router = APIRouter(prefix="/v1")
@@ -81,6 +82,7 @@ def dataset_out(d: Dataset) -> dict:
     approved_valid = bool(d.approved and d.approved_digest and d.approved_digest == _effective_digest(d))
     return {"id": str(d.id), "name": d.name, "version": d.version, "digest": d.digest, "n_cases": d.n_cases,
             "items_digest": d.items_digest, "source_uri": d.source_uri,
+            "labels": d.labels, "labels_digest": d.labels_digest, "eval_profile": d.eval_profile,
             "approved": d.approved, "approved_valid": approved_valid,
             "approved_by": d.approved_by, "approved_at": _iso(d.approved_at), "approval_evidence": d.approval_evidence}
 
@@ -101,7 +103,7 @@ def _run_prompt(r: EvaluationRun) -> dict:
 def run_out(r: EvaluationRun, with_result: bool = False) -> dict:
     out = {"id": str(r.id), "ref": r.ref.value, "model": r.model, "prompt_id": r.prompt_id, "repeats": r.repeats, "judge": r.judge,
            "status": r.status.value, "executor": r.executor.value, "external": r.external, "job_name": r.job_name, "dataset_id": str(r.dataset_id) if r.dataset_id else None,
-           "requested_by": r.requested_by, "started_at": _iso(r.started_at), "finished_at": _iso(r.finished_at),
+           "requested_by": r.requested_by, "repo": r.repo_full_name, "pr_number": r.pr_number, "commit_sha": r.commit_sha, "started_at": _iso(r.started_at), "finished_at": _iso(r.finished_at),
            "artifact_uri": r.artifact_uri, "error": r.error,
            "summary": (r.result_summary or {}).get("summary") if r.result_summary else None,
            # 프롬프트 저장소 버전과의 연결(prompt_id 는 저장소 버전이면 name@vN). 연결이 없으면 linked=false(파일 이름으로 실행, 버전 정보 없음)
@@ -223,11 +225,100 @@ def list_datasets(ctx: Ctx = Depends(project_access(Role.viewer))):
 def create_dataset(body: DatasetIn, ctx: Ctx = Depends(project_access(Role.evaluator))):
     if ctx.db.scalar(select(Dataset).where(Dataset.project_id == ctx.project.id, Dataset.name == body.name, Dataset.version == body.version)):
         raise HTTPException(409, "같은 이름·버전의 데이터셋이 이미 있다(새 버전을 올려야 한다)")
+    labels = _checked_labels(body.labels) if body.labels is not None else None
     d = Dataset(project_id=ctx.project.id, name=body.name, version=body.version, digest=body.digest, n_cases=body.n_cases,
-                source_uri=body.source_uri, approved=False)
+                source_uri=body.source_uri, approved=False, labels=labels, labels_digest=df.labels_digest(labels) if labels else None,
+                eval_profile=body.eval_profile)
     ctx.db.add(d)
     ctx.db.flush()
     audit.record(ctx.db, ctx.principal.subject, "dataset.create", "dataset", d.id, ctx.project.id, {"name": d.name, "version": d.version, "digest": d.digest})
+    ctx.db.commit()
+    return dataset_out(d)
+
+
+_IMPORT_MAX_BYTES, _IMPORT_MAX_CASES = 5 * 1024 * 1024, 5000
+
+
+def _checked_labels(labels) -> list[str]:
+    try:
+        return df.check_labels(labels)
+    except df.DatasetFileError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/projects/{slug}/datasets/import", status_code=201, tags=["datasets"])
+def import_dataset(body: DatasetImportIn, ctx: Ctx = Depends(project_access(Role.evaluator))):
+    """케이스 JSONL 과 라벨 집합을 올려 데이터셋을 만든다. 지문은 서버가 계산하고, 항상 미승인 상태로 만든다."""
+    if len(body.cases_jsonl.encode("utf-8")) > _IMPORT_MAX_BYTES:
+        raise HTTPException(413, "케이스 파일이 너무 크다(최대 5MB)")
+    labels = _checked_labels(body.labels)
+    try:
+        rows = df.parse_cases(body.cases_jsonl)
+        if not rows:
+            raise df.DatasetFileError("케이스가 없다")
+        if len(rows) > _IMPORT_MAX_CASES:
+            raise HTTPException(413, f"케이스가 너무 많다(최대 {_IMPORT_MAX_CASES}건)")
+        keys = [str(r["id"]) for r in rows]
+        if any(not k or len(k) > 200 for k in keys) or len(set(keys)) != len(keys):
+            raise df.DatasetFileError("케이스 id 는 겹치지 않는 1~200자 문자열이어야 한다")
+        df.check_answers(rows, labels)
+        digest = df.digest_rows(rows)
+    except df.DatasetFileError as e:
+        raise HTTPException(422, str(e))
+    if ctx.db.scalar(select(Dataset).where(Dataset.project_id == ctx.project.id, Dataset.name == body.name, Dataset.version == body.version)):
+        raise HTTPException(409, "같은 이름·버전의 데이터셋이 이미 있다(새 버전을 올려야 한다)")
+    d = Dataset(project_id=ctx.project.id, name=body.name, version=body.version, digest=digest, n_cases=len(rows), approved=False,
+                labels=labels, labels_digest=df.labels_digest(labels), eval_profile=body.eval_profile)
+    ctx.db.add(d)
+    ctx.db.flush()
+    now = _now()
+    items = []
+    for pos, row in enumerate(rows):
+        expected = {k: row[k] for k in ("expected_root_cause", "accept") if k in row}
+        given = {k: v for k, v in row.items() if k not in ("id", "expected_root_cause", "accept")}
+        size = len(json.dumps({"input": given, "expected_output": expected}, ensure_ascii=False).encode("utf-8"))
+        if size > _ITEM_MAX_BYTES:
+            raise HTTPException(422, f"{pos + 1}번째 케이스가 너무 크다(최대 {_ITEM_MAX_BYTES} bytes)")
+        items.append(DatasetItem(dataset_id=d.id, item_key=str(row["id"]), input=given, expected_output=expected,
+                                 meta={"position": pos}, valid_from=now, created_by=ctx.principal.subject))
+    ctx.db.add_all(items)
+    ctx.db.flush()
+    # export.jsonl 로 다시 내보낸 내용이 같은 지문이어야 Job 이 받아들인다
+    again = [{**(it.input or {}), **(it.expected_output or {}), "id": it.item_key} for it in items]
+    if df.digest_rows(again) != digest:
+        ctx.db.rollback()
+        raise HTTPException(422, "저장한 내용을 다시 읽으면 지문이 달라진다(id 는 문자열로 쓴다)")
+    _recompute_items_digest(ctx.db, d)
+    audit.record(ctx.db, ctx.principal.subject, "dataset.import", "dataset", d.id, ctx.project.id,
+                 {"name": d.name, "version": d.version, "digest": digest, "n_cases": len(rows), "labels_digest": d.labels_digest})
+    ctx.db.commit()
+    return dataset_out(d)
+
+
+@router.get("/projects/{slug}/datasets/{dataset_id}", tags=["datasets"])
+def get_dataset(dataset_id: str, ctx: Ctx = Depends(project_access(Role.viewer))):
+    return dataset_out(_get(ctx.db, Dataset, _uuid(dataset_id, "dataset_id"), ctx.project, "데이터셋"))
+
+
+@router.post("/projects/{slug}/datasets/{dataset_id}/labels", tags=["datasets"])
+def set_dataset_labels(dataset_id: str, body: DatasetLabelsIn, ctx: Ctx = Depends(project_access(Role.approver))):
+    """라벨이 없는 기존 데이터셋에 한 번만 등록한다. 승인 당시 라벨을 확인하지 않았으므로 승인을 해제한다."""
+    d = _get(ctx.db, Dataset, _uuid(dataset_id, "dataset_id"), ctx.project, "데이터셋")
+    if d.labels is not None:
+        raise HTTPException(409, "라벨 집합은 바꿀 수 없다. 새 버전의 데이터셋을 만든다")
+    labels = _checked_labels(body.labels)
+    rows = [{"id": it.item_key, **(it.expected_output or {})} for it in _current_items(ctx.db, d.id)]
+    try:
+        df.check_answers(rows, labels)
+    except df.DatasetFileError as e:
+        raise HTTPException(422, str(e))
+    d.labels, d.labels_digest = labels, df.labels_digest(labels)
+    if body.eval_profile:
+        d.eval_profile = body.eval_profile
+    was_approved = d.approved
+    d.approved, d.approved_by, d.approved_at, d.approval_evidence, d.approved_digest = False, None, None, None, None
+    audit.record(ctx.db, ctx.principal.subject, "dataset.labels", "dataset", d.id, ctx.project.id,
+                 {"labels_digest": d.labels_digest, "approval_cleared": bool(was_approved)})
     ctx.db.commit()
     return dataset_out(d)
 
@@ -277,6 +368,12 @@ def list_dataset_items(dataset_id: str, ctx: Ctx = Depends(project_access(Role.v
 _EXPORT_MAX_BYTES = 50 * 1024 * 1024     # Job 의 데이터셋 상한과 같다
 
 
+def case_lines(items) -> list[str]:
+    """아이템을 케이스 JSONL 줄로. 순서는 meta.position(없으면 item_key), id 는 항상 item_key(입력의 'id' 가 덮어쓰지 못한다)."""
+    pos = lambda it: ((it.meta or {}).get("position") if type((it.meta or {}).get("position")) is int else 10 ** 9, it.item_key)
+    return [json.dumps({**(it.input or {}), **(it.expected_output or {}), "id": it.item_key}, ensure_ascii=False) for it in sorted(items, key=pos)]
+
+
 @router.get("/projects/{slug}/datasets/{dataset_id}/export.jsonl", tags=["datasets"])
 def export_dataset_items(dataset_id: str, ctx: Ctx = Depends(project_access(Role.viewer))):
     """현재 유효 아이템을 평가 케이스 JSONL 로 내보낸다(외부 source_uri 없이 클러스터 Job 이 데이터셋을 읽는 경로).
@@ -285,9 +382,7 @@ def export_dataset_items(dataset_id: str, ctx: Ctx = Depends(project_access(Role
     items = _current_items(ctx.db, d.id)
     if not items:
         raise HTTPException(404, "내보낼 아이템이 없다(아이템을 올리거나 source_uri 를 쓴다)")
-    pos = lambda it: ((it.meta or {}).get("position") if type((it.meta or {}).get("position")) is int else 10 ** 9, it.item_key)
-    # id 는 항상 item_key(입력에 'id' 가 있어도 덮어쓰지 못한다)
-    lines = [json.dumps({**(it.input or {}), **(it.expected_output or {}), "id": it.item_key}, ensure_ascii=False) for it in sorted(items, key=pos)]
+    lines = case_lines(items)
     if sum(len(l.encode("utf-8")) + 1 for l in lines) > _EXPORT_MAX_BYTES:
         raise HTTPException(413, "내보낼 데이터셋이 너무 크다(최대 50MB). source_uri 로 둔다")
     return Response("\n".join(lines) + "\n", media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
@@ -528,6 +623,22 @@ def _cluster_cross_judge(db=None) -> str:
     return os.environ.get("ARG_EVAL_CROSS_JUDGE") or judges.DEFAULT_CROSS
 
 
+def _apply_roles(db, body: RunIn) -> tuple[str, str | None]:
+    """웹에서 지정한 기본 모델을 적용한다(#515). 판정은 "default" 라고 적은 요청에만 적용해, 생략하던 기존 호출에 판정 비용이 생기지 않는다."""
+    from ..llm import service as _llm
+    model = (body.model or "").strip() or _llm.effective_role(db, "default_agent")
+    if not model:
+        raise HTTPException(422, "모델을 지정하거나 기본 에이전트 모델을 정한다")
+    judge = body.judge
+    if judge == "default":
+        judge = _llm.effective_role(db, "main_judge")
+        if not judge:
+            raise HTTPException(422, "지정한 메인 판정 모델이 없다")
+    elif judge == "none":
+        judge = None
+    return model, judge
+
+
 def _month_spend(ctx: Ctx) -> tuple[float, int]:
     """이번 달(UTC) 프로젝트 사용액(에이전트 + 판정, 측정·추정 합)과 비용을 모르는 실행 수. 진행 중인 클러스터 실행은 추정치로 더한다."""
     from .. import project_budget as pb, usage as us
@@ -600,6 +711,9 @@ def _start_run(ctx: Ctx, request: Request, ds: Dataset, policy_id, ref: str, mod
                         api_key_id=uuid.UUID(ctx.principal.api_key_id) if ctx.principal.api_key_id else None)
     ctx.db.add(run)
     ctx.db.flush()
+    if execute and not ds.labels:
+        ctx.db.rollback()
+        raise HTTPException(422, "이 데이터셋에는 라벨 집합이 없다. 데이터셋 화면에서 등록한다")
     if not execute:
         run.status, run.started_at = RunStatus.running, _now()
         audit.record(ctx.db, ctx.principal.subject, action, "run", run.id, ctx.project.id,
@@ -610,6 +724,7 @@ def _start_run(ctx: Ctx, request: Request, ds: Dataset, policy_id, ref: str, mod
                                             repeats=repeats, judge=judge, dataset_name=ds.name, dataset_version=ds.version,
                                             dataset_digest=ds.digest, dataset_source_uri=ds.source_uri, dataset_id=str(ds.id),
                                             prompt_source="registry" if prompt_row else None,
+                                            labels_digest=ds.labels_digest, eval_profile=ds.eval_profile,
                                             cross_judge=_cluster_cross_judge(ctx.db) if _llm_role_set(ctx.db) else None))
         if ex.name != "noop":
             run.status, run.started_at = RunStatus.running, _now()
@@ -625,8 +740,15 @@ def _start_run(ctx: Ctx, request: Request, ds: Dataset, policy_id, ref: str, mod
 def submit_run(body: RunIn, request: Request, ctx: Ctx = Depends(project_access(Role.evaluator))):
     ds = _get(ctx.db, Dataset, _uuid(body.dataset_id, "dataset_id"), ctx.project, "데이터셋")
     pid = _get(ctx.db, Policy, _uuid(body.policy_id, "policy_id"), ctx.project, "정책").id if body.policy_id else None
-    run, warnings = _start_run(ctx, request, ds, pid, body.ref, body.model, body.prompt_id, body.repeats, body.judge, "run.submit",
+    model, judge = _apply_roles(ctx.db, body)
+    run, warnings = _start_run(ctx, request, ds, pid, body.ref, model, body.prompt_id, body.repeats, judge, "run.submit",
                                execute=body.execute)
+    if body.source:
+        owner = ctx.db.scalar(select(GithubRepository.project_id).where(GithubRepository.full_name == body.source.repo, GithubRepository.active))
+        if owner is not None and owner != ctx.project.id:
+            ctx.db.rollback()
+            raise HTTPException(422, "이 저장소는 다른 프로젝트에 연결돼 있다")
+        run.repo_full_name, run.pr_number, run.commit_sha = body.source.repo, body.source.pr_number, body.source.commit_sha
     ctx.db.commit()
     return {**run_out(run), "warnings": warnings}
 
@@ -642,6 +764,7 @@ def retry_run(run_id: str, request: Request, ctx: Ctx = Depends(project_access(R
         raise HTTPException(409, "원래 데이터셋을 찾을 수 없어 재시도할 수 없다")
     run, warnings = _start_run(ctx, request, ds, old.policy_id, old.ref.value, old.model, old.prompt_id, old.repeats, old.judge,
                                "run.retry", {"retry_of": str(old.id)}, execute=not old.external)
+    run.repo_full_name, run.pr_number, run.commit_sha = old.repo_full_name, old.pr_number, old.commit_sha
     ctx.db.commit()
     return {**run_out(run), "warnings": warnings, "retry_of": str(old.id)}
 
@@ -714,6 +837,10 @@ def create_comparison(body: ComparisonIn, ctx: Ctx = Depends(project_access(Role
         result.setdefault("comparison", {}).setdefault("advisory", []).append(
             f"{'·'.join(ext)} 결과는 외부(CI)에서 올린 것이다(클러스터에서 재현하지 않음) — 출처: " + ", ".join(f"{n}={r.requested_by}" for r, n in ((base, "base"), (head, "head")) if r.external))
     c = Comparison(project_id=ctx.project.id, base_run_id=base.id, head_run_id=head.id, result=result)
+    if base.repo_full_name and head.repo_full_name:
+        if (base.repo_full_name, base.pr_number) != (head.repo_full_name, head.pr_number):
+            raise HTTPException(422, "base 와 head 실행의 저장소·PR 이 다르다")
+        c.repo_full_name, c.pr_number, c.base_sha, c.head_sha = head.repo_full_name, head.pr_number, base.commit_sha, head.commit_sha
     ctx.db.add(c)
     ctx.db.flush()
     audit.record(ctx.db, ctx.principal.subject, "comparison.create", "comparison", c.id, ctx.project.id,

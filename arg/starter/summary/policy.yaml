@@ -1,0 +1,17 @@
+# ARG 시작 정책. 승인 전에는 결정이 not_ready 이고 종료 코드가 1 이다(의도된 동작).
+# 승인: arg policy approve policies/default.yaml --by <이름> --evidence <근거> --thresholds --cases cases/cases.jsonl --yes
+version: 1
+name: starter-summary
+checks: [rubric_conformance]
+require_comparable: true
+approval:
+  dataset_digest: null
+  thresholds_approved: false
+rules:
+  - {metric: rubric_conformance, min_value: 0.9, required: true}
+  - {metric: tokens, max_increase_pct: 50, severity: warn, optional: true, when_missing: warn}
+  - {metric: cost, max_increase_pct: 50, severity: warn, optional: true, when_missing: warn}
+# 실행 1회의 토큰 상한. 가격을 몰라도 동작한다. 함수가 토큰을 보고하지 않으면 not_ready 가 된다.
+# budget:
+#   max_run_tokens: 200000
+#   severity: fail

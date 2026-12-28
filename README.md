@@ -14,7 +14,7 @@
 |---|---|---|
 | **명령줄로 비교·판정** (1분, 모델 호출 없음) | Python 3.12 | 아래 명령, [quickstart-cli.md](docs/quickstart-cli.md) |
 | **웹 콘솔까지 한 줄로 체험** | Docker, Python 3 | `python scripts/try_it.py`, [demo.md](docs/demo.md) |
-| **내 저장소 PR 에 붙이기** | GitHub Actions | PR 점검 [예제](examples/github-actions/arg-pr-check.yml), 회귀 평가 [템플릿](templates/workflows/arg-pr-eval-entry.yml) |
+| **내 저장소 PR 에 붙이기** | GitHub Actions | `arg init` 으로 시작([처음 붙이는 순서](docs/quickstart-cli.md#pr-평가를-처음-붙이는-순서)). 승인 뒤 **마지막으로** `ARG gate` 를 필수 검사로 지정. PR 점검 [예제](examples/github-actions/arg-pr-check.yml), 평가 [목록](docs/evaluations.md) |
 | **서버 1대에 올리기** (HTTPS 포함) | 리눅스 서버 2 vCPU·4 GB | [cloud/quickstart.md](docs/cloud/quickstart.md) |
 | **AWS 에 올리기** (EC2 1대, 명령 한 번) | AWS 계정 | [cloud/aws.md](docs/cloud/aws.md) (AWS 실배포는 미확인) |
 | 노트북 Kubernetes·다른 클라우드 | Helm | [local.md](docs/local.md), [cloud/](docs/cloud/README.md) |
@@ -62,6 +62,10 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 
 실행 방법은 [docs/runbook.md](docs/runbook.md), **설치 후 첫 사용은 [docs/getting-started.md](docs/getting-started.md)**, **배포(로컬·클라우드·기존 DB/모니터링 연결)는 [docs/deployment.md](docs/deployment.md)**, provider별 절차는 [provider 가이드](docs/cloud/README.md), 보안 규칙과 한계는 [SECURITY.md](SECURITY.md), 라이선스 점검 목록은 [docs/license-notes.md](docs/license-notes.md)를 보세요. 저장소에는 위 구현과 함께 [인프라 설계](docs/infra-design.md)가 있습니다. PostgreSQL 이미지 CVE 재검사 결과와 백업용 클라이언트 이미지는 [docs/image-supply-chain.md](docs/image-supply-chain.md) 2절에 있습니다.
 
+### 평소 AI 호출 수집의 범위
+
+'사용량' 화면의 평소 호출은 **설정한 도구만** 보입니다: `arg.sdk` 기록을 올린 것(`arg calls upload`)과 지표 내보내기를 켠 Claude Code 입니다. 입력·출력 본문, 이메일, 계정 식별자는 저장하지 않습니다. 설정 방법과 확인 범위는 [docs/usage-collection.md](docs/usage-collection.md).
+
 ## 라이선스
 
 [Apache License 2.0](LICENSE). 상업적 사용·수정·재배포가 가능합니다(라이선스와 저작권 고지를 유지해야 하고, 보증은 없습니다). `data/ci/real/` 의 로그 발췌(`scenarios/s30`~`s32` 의 인용 포함)는 LogChunks(CC BY 4.0)이며 [NOTICE](NOTICE) 를 따릅니다. 함께 설치해 쓰는 upstream 구성요소(LiteLLM·Langfuse 등)는 각자의 라이선스를 따릅니다.
@@ -84,7 +88,7 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 
 ## 빠른 시작: 접속 → 로그인 → 판단 읽기
 
-ARG Web 은 **리뷰·승인 콘솔**입니다. 코드 CI 가 테스트로 머지를 막듯, ARG 는 AI 품질 회귀로 릴리스를 막습니다. 데이터는 아래 흐름으로 들어오며, 웹에서 프로젝트·데이터셋·실행을 만들거나 GitHub 레포를 연결하지는 않습니다.
+ARG Web 에서 프로젝트·데이터셋·프롬프트를 만들고 결과를 비교해 승인합니다. 코드 CI 가 테스트로 머지를 막듯, ARG 는 AI 품질 회귀로 릴리스를 막습니다. CI 평가 결과는 아래 흐름으로 들어옵니다.
 
 ```
 CI 평가 → API 업로드 → 웹 비교·승인 → PR 게이트

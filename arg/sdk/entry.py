@@ -11,7 +11,7 @@ import importlib
 import sys
 import time
 
-from .client import capture_start, capture_stop
+from .client import capture_start, capture_stop, tool_capture_start, tool_capture_stop
 
 
 def load_entry(spec: str):
@@ -36,10 +36,12 @@ def make_agent_fn(spec_or_fn):
     def agent(case: dict, rep: int) -> dict:
         t0 = time.time()
         rec_list = capture_start()
+        tools = tool_capture_start()
         try:
             text = fn(case["evidence"])
         finally:
             capture_stop()
+            tool_capture_stop()
         text = text if isinstance(text, str) else ("" if text is None else str(text))
         def total(key):       # 기록이 없거나 하나라도 모르면 합계도 모름(None). 0 으로 두면 토큰 상한을 잘못 통과한다
             v = [r.get(key) for r in rec_list]
@@ -53,5 +55,5 @@ def make_agent_fn(spec_or_fn):
                 "finish_reason": None, "latency_ms": (time.time() - t0) * 1000.0, "litellm_call_id": None,
                 "sent_params": {}, "applied_tweaks": [], "response_model": models[0] if models else None,
                 "gateway_model_name": None, "gateway_model_id": None, "gateway_version": None,
-                "entry_calls": len(rec_list)}
+                "entry_calls": len(rec_list), "tool_calls": tools}
     return agent

@@ -7,7 +7,26 @@ export type Decision = 'pass' | 'warn' | 'fail' | 'not_ready'
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
 
 export interface Project { id: string; slug: string; name: string; my_role?: string; role_source?: string }
-export interface DatasetRow { id: string; name: string; version: string; digest: string; n_cases: number; approved: boolean; approved_by: string | null }
+export interface DatasetRow {
+  id: string; name: string; version: string; digest: string; n_cases: number; approved: boolean; approved_by: string | null
+  approved_valid?: boolean; labels?: string[] | null; eval_profile?: string | null
+}
+export interface DatasetImport { name: string; version: string; cases_jsonl: string; labels: string[]; eval_profile: 'classification' | 'ci_failure' }
+export interface DecisionBrief { id: string; decision: string; effective_decision: string; mode: string; blocked: boolean; created_at: string }
+export interface RepositoryRow { repo: string; linked: boolean; pull_requests: number; blocked: number; latest: DecisionBrief | null; latest_correctness: number | null }
+export interface PullRequestRow {
+  comparison_id: string; repo: string; pr_number: number | null; base_sha: string | null; head_sha: string | null; created_at: string
+  decision: DecisionBrief | null; metrics: Record<string, { base: number | null; head: number | null; change: number | null; change_kind: string | null }>
+}
+export interface TrendPoint {
+  at: string; pr_number: number | null; decision: string | null; correctness: number | null; tokens: number | null; cost: number | null
+  dataset_digest: string | null; policy_version: string | null
+}
+export interface GithubRepoRow { id: string; full_name: string; private: boolean; active: boolean; project: string | null; setup_pr_number: number | null }
+export interface FailureRow { id: string; repo: string; pr_number: number | null; job_name: string; label: string | null; status: string; evidence: string; human_review_needed: boolean; created_at: string | null }
+export interface SetupBody { repository_id: string; dataset_id: string; policy_id: string; entry: string; confirm_public_cases: boolean }
+export interface SetupPreview { repo: string; public: boolean; files: { path: string; content: string; truncated: boolean }[] }
+export interface PromptRow { id: string; name: string; version: number; body: string }
 export interface PolicyRow {
   spec?: unknown; id: string; name: string; version: string; thresholds_approved: boolean; thresholds_approved_by: string | null }
 export interface RunRow {
@@ -177,8 +196,8 @@ export async function authMe(): Promise<Me | null> {
   return r.ok ? ((await r.json()) as Me) : null
 }
 
-export interface CatalogMetric { metric: string; label: string; help: string; threshold_key: 'max_drop_pp' | 'max_increase_pct'; default: number; min: number; max: number; step: number; unit_label: string }
-export interface CatalogCheck { name: string; metric: string; label: string; help: string; unit: string; direction: string; threshold_key: 'min_value' | 'max_value'; default: number; file: string }
+export interface CatalogMetric { metric: string; label: string; help: string; needs?: string; threshold_key: 'max_drop_pp' | 'max_increase_pct'; default: number; min: number; max: number; step: number; unit_label: string }
+export interface CatalogCheck { name: string; metric: string; label: string; help: string; needs?: string; unit: string; direction: string; threshold_key: 'min_value' | 'max_value'; default: number; file: string }
 export interface SpecRule {
   metric: string; max_drop_pp?: number; max_increase_pct?: number; min_value?: number; max_value?: number
   severity?: string; optional?: boolean; when_missing?: string; required?: boolean; locked?: boolean
@@ -193,10 +212,50 @@ export interface Starter { id: string; label: string; help: string; mode: 'enfor
 export interface PolicyCatalog { metrics: CatalogMetric[]; checks: CatalogCheck[]; starters: Starter[] }
 export interface PolicyCheckResult { ok: boolean; spec: PolicySpec | null; error: string | null }
 
+export interface CallGroup {
+  source: string; name: string; calls: number | null; errors: number | null; input_tokens: number; output_tokens: number
+  cache_read_tokens: number; cache_write_tokens: number; cost: number | null; cost_unknown_calls: number | null
+  latency_p50_ms: number | null; latency_p90_ms: number | null
+}
+export interface CallSummary { days: number; truncated: boolean; models: CallGroup[]; prompts: CallGroup[]; keys: CallGroup[] }
+
+export interface GatewayStatus {
+  enabled: boolean; public_url: string | null; reachable: boolean | null; models: { model: string; priced: boolean }[]
+  max_budget_usd: number | null; budget_duration: string | null; spend_usd: number | null; budget_reset_at: string | null
+}
+export interface GatewayKeyRow {
+  id: string; alias: string; models: string[]; max_budget_usd: number | null; budget_duration: string | null
+  created_by: string; created_at: string; revoked_at: string | null; revoked_by: string | null
+}
+export interface GatewayUsageRow { name: string; spend: number; prompt_tokens: number; completion_tokens: number; api_requests: number; failed_requests: number }
+export interface GatewayUsage { from: string; to: string; models: GatewayUsageRow[]; keys: GatewayUsageRow[] }
+export interface GatewayModelRow {
+  id: string; model: string; provider_id: string; provider: string | null; input_per_1m: number | null; output_per_1m: number | null
+  status: string; error: string | null
+}
+export interface GatewayModels { configured: boolean; models: GatewayModelRow[] }
+
 const p = (slug: string) => `/projects/${encodeURIComponent(slug)}`
 export const api = {
   projects: () => call<Project[]>('GET', '/projects'),
   project: (s: string) => call<Project>('GET', p(s)),
+  createProject: (slug: string, name: string) => call<Project>('POST', '/projects', { slug, name }),
+  importDataset: (s: string, body: DatasetImport) => call<DatasetRow>('POST', `${p(s)}/datasets/import`, body),
+  setDatasetLabels: (s: string, id: string, labels: string[]) => call<DatasetRow>('POST', `${p(s)}/datasets/${id}/labels`, { labels }),
+  repositories: (s: string) => call<RepositoryRow[]>('GET', `${p(s)}/repositories`),
+  pullRequests: (s: string, repo: string, cursor: number) =>
+    call<{ items: PullRequestRow[]; next_cursor: number | null }>('GET', `${p(s)}/pull-requests?repo=${encodeURIComponent(repo)}&cursor=${cursor}`),
+  pullRequest: (s: string, repo: string, pr: number) =>
+    call<{ history: PullRequestRow[] }>('GET', `${p(s)}/pull-requests/detail?repo=${encodeURIComponent(repo)}&pr=${pr}`),
+  repositoryTrend: (s: string, repo: string) => call<{ points: TrendPoint[] }>('GET', `${p(s)}/repository-trend?repo=${encodeURIComponent(repo)}`),
+  githubRepositories: () => call<{ configured: boolean; repositories: GithubRepoRow[] }>('GET', '/github/repositories'),
+  linkRepository: (id: string, project: string | null) => call<GithubRepoRow>('PUT', `/github/repositories/${id}/project`, { project }),
+  syncRepositories: () => call<{ count: number; errors: string[] }>('POST', '/github/repositories/sync'),
+  githubFailures: (s: string) => call<FailureRow[]>('GET', `${p(s)}/github/failures`),
+  previewSetupPr: (s: string, body: SetupBody) => call<SetupPreview>('POST', `${p(s)}/github/setup-pr/preview`, body),
+  createSetupPr: (s: string, body: SetupBody) => call<{ number: number; url: string; created: boolean }>('POST', `${p(s)}/github/setup-pr`, body),
+  prompts: (s: string) => call<PromptRow[]>('GET', `${p(s)}/prompts`),
+  createPrompt: (s: string, name: string, body: string) => call<PromptRow>('POST', `${p(s)}/prompts`, { name, body }),
   datasets: (s: string) => call<DatasetRow[]>('GET', `${p(s)}/datasets`),
   approveDataset: (s: string, id: string, evidence: string) => call<DatasetRow>('POST', `${p(s)}/datasets/${id}/approve`, { evidence }),
   policies: (s: string) => call<PolicyRow[]>('GET', `${p(s)}/policies`),
@@ -208,6 +267,20 @@ export const api = {
   cancelRun: (s: string, id: string) => call<RunRow>('POST', `${p(s)}/runs/${id}/cancel`),
   retryRun: (s: string, id: string) => call<RunRow>('POST', `${p(s)}/runs/${id}/retry`),
   createRun: (s: string, body: RunCreate) => call<RunCreated>('POST', `${p(s)}/runs`, body),
+  callSummary: (s: string) => call<CallSummary>('GET', `${p(s)}/calls/summary`),
+  gatewayStatus: (s: string) => call<GatewayStatus>('GET', `${p(s)}/gateway`),
+  setGatewayBudget: (s: string, max_budget_usd: number | null, budget_duration: string | null) =>
+    call<unknown>('PUT', `${p(s)}/gateway/budget`, { max_budget_usd, budget_duration }),
+  gatewayKeys: (s: string) => call<GatewayKeyRow[]>('GET', `${p(s)}/gateway/keys`),
+  createGatewayKey: (s: string, body: { alias: string; models: string[]; max_budget_usd: number | null; budget_duration: string | null }) =>
+    call<GatewayKeyRow & { key: string }>('POST', `${p(s)}/gateway/keys`, body),
+  revokeGatewayKey: (s: string, id: string) => call<GatewayKeyRow>('DELETE', `${p(s)}/gateway/keys/${id}`),
+  gatewayUsage: (s: string) => call<GatewayUsage>('GET', `${p(s)}/gateway/usage`),
+  gatewayModels: () => call<GatewayModels>('GET', '/llm/gateway'),
+  putGatewayModel: (body: { provider_id: string; model_id: string; input_per_1m: number | null; output_per_1m: number | null }) =>
+    call<GatewayModelRow>('POST', '/llm/gateway/models', body),
+  retryGatewayModel: (id: string) => call<GatewayModelRow>('POST', `/llm/gateway/models/${id}/sync`),
+  deleteGatewayModel: (id: string) => call<unknown>('DELETE', `/llm/gateway/models/${id}`),
   createComparison: (s: string, baseRunId: string, headRunId: string) =>
     call<ComparisonRow>('POST', `${p(s)}/comparisons`, { base_run_id: baseRunId, head_run_id: headRunId }),
   audit: (s: string, limit = 100, offset = 0) => call<AuditRow[]>('GET', `${p(s)}/audit?limit=${limit}&offset=${offset}`),
@@ -242,7 +315,7 @@ export const api = {
   usage: (s: string, group = 'team,agent') => call<UsageResponse>('GET', `${p(s)}/usage?group=${encodeURIComponent(group)}`),
   // API 키(#60, CI/머신 인증). 프로젝트 경계 밖, 호출자 기준.
   listKeys: () => call<ApiKeyRow[]>('GET', '/keys'),
-  createKey: (body: { name: string; expires_in_days?: number }) => call<ApiKeyCreated>('POST', '/keys', body),
+  createKey: (body: { name: string; expires_in_days?: number; scope?: 'calls:upload' }) => call<ApiKeyCreated>('POST', '/keys', body),
   revokeKey: (id: string) => call<ApiKeyRow>('POST', `/keys/${encodeURIComponent(id)}/revoke`),
   // 모델·제공사 설정(#324). 본문이 없는 쓰기도 {} 를 보낸다: 쿠키 세션의 CSRF 검사가 JSON Content-Type 을 요구한다.
   llmKinds: () => call<LlmKind[]>('GET', '/llm/kinds'),

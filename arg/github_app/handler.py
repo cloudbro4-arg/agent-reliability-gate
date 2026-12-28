@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from urllib.parse import urlencode
 
 from . import comment as _comment
 from . import logs as _logs
@@ -51,6 +52,8 @@ class Handler:
             return {"outcome": "duplicate"}
         if d.event == "installation":
             out = self._installation(d)
+        elif d.event == "installation_repositories":
+            out = self._repositories(d)
         elif d.event == "workflow_run":
             out = self._workflow_run(d)
         elif d.event == "ping":
@@ -69,7 +72,27 @@ class Handler:
             return {"outcome": "ignored_event"}
         login = (inst.get("account") or {}).get("login", "")
         self.store.upsert_installation(int(inst["id"]), login, suspended=(action in ("suspend", "deleted")))
+        if action == "deleted":
+            self.store.deactivate_repositories(int(inst["id"]))
+        else:
+            self._save_repositories(int(inst["id"]), p.get("repositories"), active=True)
         return {"outcome": f"installation_{action}"}
+
+    def _repositories(self, d: Delivery) -> dict:
+        p = d.payload
+        inst = p.get("installation") or {}
+        if not inst.get("id"):
+            return {"outcome": "ignored_event"}
+        if self.store.installation(int(inst["id"])) is None:
+            self.store.upsert_installation(int(inst["id"]), (inst.get("account") or {}).get("login", ""))
+        self._save_repositories(int(inst["id"]), p.get("repositories_added"), active=True)
+        self._save_repositories(int(inst["id"]), p.get("repositories_removed"), active=False)
+        return {"outcome": "repositories_updated"}
+
+    def _save_repositories(self, installation_id: int, repos, active: bool) -> None:
+        for r in repos or []:
+            if r.get("id") and r.get("full_name"):
+                self.store.upsert_repository(installation_id, int(r["id"]), r["full_name"], bool(r.get("private")), active)
 
     # ------------------------------------------------------------------ workflow_run
     def _workflow_run(self, d: Delivery) -> dict:
@@ -77,6 +100,9 @@ class Handler:
         run = p.get("workflow_run") or {}
         if p.get("action") != "completed" or run.get("conclusion") not in FAIL_CONCLUSIONS:
             return {"outcome": "not_failed"}
+        # ARG 자신의 평가 워크플로 실패는 분류하지 않는다. 사유는 gate 작업의 PR 코멘트가 알려 준다
+        if str(run.get("path") or "").split("@")[0] == ".github/workflows/arg-pr-eval.yml":
+            return {"outcome": "ignored_arg_workflow"}
         repo = (p.get("repository") or {}).get("full_name") or ""
         inst_id = (p.get("installation") or {}).get("id")
         if not repo or not inst_id:
@@ -87,6 +113,8 @@ class Handler:
             inst = self.store.installation(int(inst_id))
         if inst and inst.get("suspended"):
             return {"outcome": "installation_suspended"}
+        linked = self.store.repository(repo) or {}
+        project_id = linked.get("project_id") or (inst or {}).get("project_id")
         run_id = int(run["id"])
         token = self.tokens.token(int(inst_id))
         pr = self._pr_number(run, repo, token)
@@ -106,7 +134,7 @@ class Handler:
         for j in jobs:
             raw = self.client.job_log(repo, int(j["id"]), token)
             masked = _logs.prepare(raw)
-            rec = {"installation_id": int(inst_id), "project_id": (inst or {}).get("project_id"), "repo_full_name": repo,
+            rec = {"installation_id": int(inst_id), "project_id": project_id, "repo_full_name": repo,
                    "pr_number": pr, "run_id": run_id, "job_id": int(j["id"]), "job_name": j.get("name", ""), "head_sha": run.get("head_sha"),
                    "log_masked": masked}
             if pre_failed:
@@ -127,7 +155,10 @@ class Handler:
         if is_fork and not self.settings.fork_comment:
             out["comment_skipped"] = "fork PR 은 코멘트를 게시하지 않는다(D-1 임시 기본값)"
             return out
-        url = f"{self.settings.dashboard_base.rstrip('/')}/github/failures?repo={repo}&pr={pr}" if self.settings.dashboard_base else None
+        slug = self.store.project_slug(project_id) if project_id else None
+        url = None
+        if self.settings.dashboard_base and slug:       # 프로젝트를 모르면 볼 화면이 없어 링크를 넣지 않는다
+            url = f"{self.settings.dashboard_base.rstrip('/')}/?{urlencode({'project': slug, 'tab': 'repositories', 'repo': repo, 'pr': pr})}"
         body = _comment.build(results, url, warnings)
         cid = self.client.upsert_comment(repo, pr, body, token, self.store.comment_id_for(repo, pr))
         for j in jobs:

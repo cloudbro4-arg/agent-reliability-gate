@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from .. import gateway
+from ..adapters.litellm_admin import GatewayError
 from ..db.models import LlmProvider
 from ..llm import kinds, service
 from . import audit
@@ -71,6 +73,24 @@ def _get(db: Session, pid: str) -> LlmProvider:
     return p
 
 
+def _remove_from_gateway(request: Request, db: Session, p: LlmProvider) -> None:
+    rows = gateway.provider_models(db, p.id)
+    if not rows:
+        return
+    try:
+        gateway.remove_models(db, request.app.state.gateway_admin, rows)
+    except GatewayError as e:
+        raise HTTPException(502, f"게이트웨이에서 이 제공사의 모델을 지우지 못해 중단했다. {e}") from None
+
+
+def _resync_gateway(request: Request, db: Session, p: LlmProvider, changed: list[str]) -> None:
+    """키·주소가 바뀌면 반영해 둔 모델도 바꾼다. 실패는 모델 행의 상태로 남아 화면에서 다시 시도한다."""
+    c = request.app.state.gateway_admin
+    if {"api_key", "base_url"} & set(changed) and c.configured and p.enabled:
+        for row in gateway.provider_models(db, p.id):
+            gateway.sync_model(db, row, c)
+
+
 def _bad(e: service.LlmError) -> HTTPException:
     return HTTPException(422, str(e))
 
@@ -110,6 +130,8 @@ def update_provider(pid: str, body: ProviderPatch, request: Request, principal: 
     _admin(principal)
     p = _get(db, pid)
     net = _net(request)
+    if body.enabled is False and p.enabled:
+        _remove_from_gateway(request, db, p)      # 게이트웨이에 키가 남은 채 '끔'으로 보이지 않게 먼저 지운다
     try:
         res = service.update_provider(db, p, name=body.name, base_url=body.base_url, api_key=body.api_key, enabled=body.enabled,
                                       allow_patterns=body.allow_patterns, deny_patterns=body.deny_patterns,
@@ -120,13 +142,15 @@ def update_provider(pid: str, body: ProviderPatch, request: Request, principal: 
     if res["changed"]:
         audit.record(db, principal.subject, "llm.provider.update", "llm_provider", p.id, None, {"name": p.name, "changed": res["changed"]})
     db.commit()
+    _resync_gateway(request, db, p, res["changed"])
     return {**service.public(p), "changed": res["changed"]}
 
 
 @router.delete("/providers/{pid}")
-def delete_provider(pid: str, principal: Principal = Depends(browser_guard), db: Session = Depends(get_db)):
+def delete_provider(pid: str, request: Request, principal: Principal = Depends(browser_guard), db: Session = Depends(get_db)):
     _admin(principal)
     p = _get(db, pid)
+    _remove_from_gateway(request, db, p)
     name = p.name
     cleared = service.delete_provider(db, p)
     audit.record(db, principal.subject, "llm.provider.delete", "llm_provider", pid, None, {"name": name, "cleared_roles": cleared})

@@ -29,4 +29,7 @@ ENV ARG_OUT_DIR=/tmp/arg-out HOME=/tmp
 # 프롬프트·라벨을 바꾸려면 이미지를 다시 빌드한다(프롬프트 레지스트리 #57 이 생기면 API 가 전달하는 방식으로 대체). 외부 데이터(data/external, data/real*)는 .dockerignore 로 제외된다.
 COPY --chown=10001:10001 data/ci /opt/arg-data
 ENV ARG_DATA_DIR=/opt/arg-data
+# 웹에서 요청한 실행에 붙이는 출력 검사 정의(개인정보·API 키·카드번호 형식)
+COPY --chown=10001:10001 examples/team-policies/checks /opt/arg-checks
+ENV ARG_CHECKS_DIR=/opt/arg-checks
 ENTRYPOINT ["python", "-m", "arg.job_entry"]

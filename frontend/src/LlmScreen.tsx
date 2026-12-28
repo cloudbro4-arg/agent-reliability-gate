@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api, type LlmKind, type LlmModelRow, type LlmProviderRow, type LlmRole, type LlmRoles, type LlmTestResult } from './api'
-import { Callout, EmptyLine, PageHeader, Panel, Split } from './layout'
+import { EmptyLine, PageHeader, Panel, Split } from './layout'
+import { GatewayModels } from './GatewayModels'
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const patterns = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 
 const ROLES: { role: LlmRole; name: string; hint: string }[] = [
-  { role: 'main_judge', name: '메인 판정', hint: '지정만 저장합니다. 아직 평가 실행에는 적용되지 않습니다.' },
+  { role: 'main_judge', name: '메인 판정', hint: '실행에서 판정 모델에 default 라고 적으면 씁니다.' },
   { role: 'cross_judge', name: '교차 판정', hint: '다음 실행부터 적용됩니다. 지정이 없거나 제공사가 꺼져 있으면 배포 설정(evalJob.crossJudge)을 씁니다.' },
-  { role: 'default_agent', name: '기본 에이전트', hint: '지정만 저장합니다. 아직 평가 실행에는 적용되지 않습니다.' },
+  { role: 'default_agent', name: '기본 에이전트', hint: '실행에서 모델을 비우면 씁니다.' },
 ]
 
 // arg/judges.py 의 _PREFIX_PROVIDER 와 같은 표: 모델 이름 접두어로 계열을 추정한다(게이트웨이 별칭은 알 수 없다).
@@ -63,9 +64,7 @@ export default function LlmScreen({ embedded = false }: { embedded?: boolean }) 
       {error && <p role="alert" className="error">{error}</p>}
       {!data ? (!error && <p className="muted" role="status">불러오는 중…</p>) : (
         <>
-          <Callout title="평가 게이트웨이에는 아직 반영되지 않습니다">
-            여기서 등록한 키는 연결 테스트와 모델 조회에만 쓰입니다. 평가가 호출하는 LiteLLM 게이트웨이에는 같은 모델이 따로 등록되어 있어야 합니다.
-          </Callout>
+          <GatewayModels available={data.models} />
           {notice && <p className="note" role="status">{notice}</p>}
           <Split ratio="2-3">
             <Panel title="제공사 추가" id="llm-new">

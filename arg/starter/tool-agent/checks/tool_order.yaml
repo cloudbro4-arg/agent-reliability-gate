@@ -1,0 +1,11 @@
+# 평가 템플릿: 환불 도구는 주문 조회 뒤에만 부른다. 도구 이름은 내 에이전트의 이름으로 바꾼다.
+# 함수 안에서 arg.sdk.record_tool_call("lookup_order") 처럼 부른 순서대로 기록한다.
+version: 1
+name: tool_order
+metric: tool_call_compliance
+source: tool_calls
+value: compliant_ratio
+description: 도구 호출 순서 규칙을 지킨 케이스 비율
+ruleset:
+  order:
+    - [lookup_order, issue_refund]

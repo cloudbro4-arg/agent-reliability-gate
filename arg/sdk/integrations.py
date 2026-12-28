@@ -11,7 +11,7 @@
 """
 from __future__ import annotations
 
-from .client import _emit
+from .client import _emit, capture_tool
 from .sink import Sink
 
 
@@ -21,6 +21,17 @@ def record_call(*, model: str | None, input_text, output_text=None, prompt_name:
                 cost_estimated: bool = False, status: str = "ok", error: str | None = None, source: str = "manual",
                 tags: list[str] | None = None, sink: Sink | None = None) -> None:
     """호출 한 건을 기록한다(예외를 던지지 않는다). 모르는 값은 None 으로 두면 기록에도 비어 있다."""
+    if cost is None and prompt_tokens is not None and completion_tokens is not None:
+        # 토큰만 보고해도 가격표에 있는 모델이면 비용을 추정한다(#507). 가격을 모르면 None 그대로 둔다(0원이 아니다)
+        try:
+            from ..prices import estimate_cost
+            for name in (response_model, model):
+                cost = estimate_cost(name, prompt_tokens, completion_tokens) if name else None
+                if cost is not None:
+                    cost_estimated = True
+                    break
+        except Exception:      # 가격 파일 문제가 사용자 함수의 예외가 되면 안 된다
+            cost = None
     rec = {"kind": "integration", "source": source, "prompt": {"name": prompt_name, "version": prompt_version, "digest": prompt_digest},
            "model_requested": model, "model_response": response_model, "status": status, "tags": list(tags or []),
            "latency_ms": latency_ms, "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "cost": cost,
@@ -28,6 +39,12 @@ def record_call(*, model: str | None, input_text, output_text=None, prompt_name:
     if error:
         rec["error"] = error[:200]
     _emit(rec, input_text, output_text, sink)
+
+
+def record_tool_call(name: str, arguments=None, *, keep_arguments: bool = False) -> None:
+    """`arg run --entry` 함수 안에서 도구를 부를 때마다 호출한다. 결과의 케이스 `tool_calls` 에 순서대로 남는다(평가 템플릿 `source: tool_calls` 가 읽는다).
+    인자에는 민감한 값이 있을 수 있어 `keep_arguments=True` 일 때만 저장한다. 실행기 밖에서 부르면 아무것도 하지 않는다."""
+    capture_tool(name, arguments if keep_arguments else None)
 
 
 def _first(*vals):

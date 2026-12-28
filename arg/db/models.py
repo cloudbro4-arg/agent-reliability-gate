@@ -390,6 +390,9 @@ class Dataset(Stamped, Base):
     items_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)   # DatasetItem 집합 재계산 지문(#58)
     n_cases: Mapped[int] = mapped_column(Integer)
     source_uri: Mapped[str | None] = mapped_column(Text, nullable=True)
+    labels: Mapped[list | None] = mapped_column(JSON, nullable=True)      # 라벨 집합(#511). 만든 뒤에는 바꾸지 않는다
+    labels_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    eval_profile: Mapped[str | None] = mapped_column(String(30), nullable=True)   # ci_failure | classification
     approved: Mapped[bool] = mapped_column(Boolean, default=False)
     approved_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -456,6 +459,9 @@ class EvaluationRun(Stamped, Base):
     api_key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True, index=True)
     started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    repo_full_name: Mapped[str | None] = mapped_column(String(300), nullable=True)   # #516: CI 업로드가 보낸 출처
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    commit_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
     result_summary: Mapped[dict | None] = mapped_column(JsonType, nullable=True)   # 정규화 결과 요약만
     artifact_uri: Mapped[str | None] = mapped_column(Text, nullable=True)           # 상세 결과 파일 위치
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -463,10 +469,93 @@ class EvaluationRun(Stamped, Base):
 
 class Comparison(Stamped, Base):
     __tablename__ = "comparisons"
+    __table_args__ = (Index("ix_comparisons_repo", "project_id", "repo_full_name", "created_at"),)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     base_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evaluation_runs.id"))
     head_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evaluation_runs.id"))
     result: Mapped[dict] = mapped_column(JsonType)   # compare.compare() 출력(케이스 상세는 요약 수준)
+    # #516: 두 실행의 저장소·PR 이 같을 때만 채운다(업로드한 쪽의 주장)
+    repo_full_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    base_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    head_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class GithubRepository(Stamped, Base):
+    """GitHub App 설치 저장소와 ARG 프로젝트의 연결(#516). 이름은 바뀔 수 있어 repo_id 를 기준으로 갱신한다."""
+    __tablename__ = "github_repositories"
+    installation_id: Mapped[int] = mapped_column(BigInteger)
+    repo_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    full_name: Mapped[str] = mapped_column(String(300), index=True)
+    private: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    setup_pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class GatewayModel(Stamped, Base):
+    """게이트웨이에 반영한 제공사 모델(#515). 키는 llm_providers 와 게이트웨이 DB 에만 암호화돼 있다."""
+    __tablename__ = "gateway_models"
+    provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("llm_providers.id", ondelete="CASCADE"), index=True)
+    model_name: Mapped[str] = mapped_column(String(200), unique=True)
+    gateway_model_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    input_per_1m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    output_per_1m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    config_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(10))                    # pending | synced | error
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class GatewayProject(Stamped, Base):
+    """프로젝트의 게이트웨이 팀과 예산(#519)."""
+    __tablename__ = "gateway_projects"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    team_id: Mapped[str] = mapped_column(String(100))
+    max_budget_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    budget_duration: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    near_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    over_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class GatewayKey(Stamped, Base):
+    """발급한 게이트웨이 키의 기록(#519). 원문을 저장하는 열은 없다. token_id 는 게이트웨이가 돌려준 해시다."""
+    __tablename__ = "gateway_keys"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    token_id: Mapped[str] = mapped_column(String(128), unique=True)
+    alias: Mapped[str] = mapped_column(String(100))
+    models: Mapped[list] = mapped_column(JsonType)
+    max_budget_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    budget_duration: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+    revoked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    near_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    over_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class UsageCall(Stamped, Base):
+    """평소 AI 호출 기록(#512). 본문과 이메일·계정 식별자 열은 없다. source 는 sdk | claude_code."""
+    __tablename__ = "usage_calls"
+    __table_args__ = (UniqueConstraint("project_id", "record_id", name="uq_usage_calls_record"),
+                      Index("ix_usage_calls_project_time", "project_id", "occurred_at"))
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    api_key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
+    source: Mapped[str] = mapped_column(String(20))
+    record_id: Mapped[str] = mapped_column(String(64))
+    occurred_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    model_requested: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    model_response: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prompt_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prompt_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prompt_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prompt_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cache_read_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cache_write_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class ReleaseDecision(Stamped, Base):
@@ -626,4 +715,5 @@ EXPECTED_TABLES = {"organizations", "org_members", "teams", "team_members", "pro
                    "score_configs", "annotation_queues", "annotation_queue_items", "prompts", "prompt_labels",
                    "datasets", "dataset_items", "policies", "evaluation_runs", "comparisons", "release_decisions", "audit_log",
                    "github_installations", "github_deliveries", "github_failures", "human_answers",
-                   "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox"}
+                   "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox", "github_repositories",
+                   "gateway_models", "gateway_projects", "gateway_keys", "usage_calls"}

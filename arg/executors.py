@@ -33,6 +33,7 @@ def _job_env(req: RunRequest, api_url: str, api_token: str | None, extra: dict[s
         # source_uri 가 없으면 Job 이 ARG_DATASET_ID 로 export 주소를 직접 만들고 그 주소에만 토큰을 붙인다(source_uri 에는 토큰을 붙이지 않는다)
         "ARG_DATASET_URI": req.dataset_source_uri or "", "ARG_DATASET_ID": req.dataset_id or "", "ARG_DATASET_NAME": req.dataset_name or "",
         "ARG_DATASET_DIGEST": req.dataset_digest,
+        "ARG_LABELS_DIGEST": req.labels_digest or "", "ARG_EVAL_PROFILE": req.eval_profile or "",
         "PYTHONUTF8": "1", "DEEPEVAL_TELEMETRY_OPT_OUT": "YES",
     }
     if req.prompt_source:

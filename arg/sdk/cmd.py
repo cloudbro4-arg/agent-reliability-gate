@@ -90,6 +90,18 @@ def cmd_server(a) -> int:
     return 0
 
 
+def cmd_upload(a) -> None:
+    from . import upload
+    token = os.environ.get("ARG_API_TOKEN")
+    if not token:
+        raise SystemExit("환경 변수 ARG_API_TOKEN 이 필요하다(웹의 'API 키'에서 업로드 전용 키를 발급)")
+    try:
+        sent, stored = upload.upload(a.api, a.project, token, Sink(a.dir).read())
+    except upload.UploadError as e:
+        raise SystemExit(str(e)) from None
+    print(f"{sent}건 전송, 새로 저장 {stored}건(이미 올린 기록은 다시 저장하지 않는다)")
+
+
 def add_parser(sub) -> None:
     c = sub.add_parser("calls", help="SDK 가 기록한 호출 읽기: 요약·변경 감지·표본 케이스(모델 호출 없음)")
     cs = c.add_subparsers(dest="calls_cmd", required=True)
@@ -102,6 +114,11 @@ def add_parser(sub) -> None:
     p.add_argument("--dir"); p.add_argument("--n", type=int, default=50); p.add_argument("--seed", type=int, default=0)
     p.add_argument("--prompt", help="이 이름의 프롬프트 호출만"); p.add_argument("--out", required=True)
     p.set_defaults(fn=cmd_sample)
+    p = cs.add_parser("upload", help="기록을 ARG 서버에 올린다(본문은 보내지 않는다). 토큰은 환경 변수 ARG_API_TOKEN")
+    p.add_argument("--api", required=True, help="ARG 주소, 예: https://arg.example.com")
+    p.add_argument("--project", required=True)
+    p.add_argument("--dir", help="기록 폴더(기본 ARG_SDK_RECORD_DIR 또는 ./.arg/records)")
+    p.set_defaults(fn=cmd_upload)
     s = sub.add_parser("server", help="API 서버를 한 줄로 실행(DB 가 없으면 SQLite 를 만든다)")
     s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8000)
     s.add_argument("--db", default=".arg/arg.db", help="ARG_DATABASE_URL 이 없을 때 만들 SQLite 파일")

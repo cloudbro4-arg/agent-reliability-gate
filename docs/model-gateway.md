@@ -115,3 +115,28 @@ Stage A(#87)가 코드 식별자를, 이 단계가 **환경변수**를 중립화
 
 **확인하지 못한 것:** 실제 클러스터(Zadara 단일 노드, 2 vCPU·4GiB)에서의 자원 여유와 기동, 쿠버네티스의 NetworkPolicy 가 이 규칙대로 동작하는지(차트 렌더 시험만 했다), 노드의 ghcr.io 이미지 pull, 실제 운영 키로의 장기 사용. 운영에는 적용하지 않았다.
 
+## 9. 팀 키·예산이 있는 게이트웨이 (DB 모드, 2026-12-28)
+
+8절의 상태 없는 구성에 DB 를 붙이면 웹에서 제공사 모델 반영, 팀 키 발급·폐기, 예산, 사용량 조회를 쓴다. **기본 꺼짐**이다.
+
+**켜기(K3s 설치 스크립트)**
+```bash
+sudo HOST=<도메인> GATEWAY_HOST=gateway.<도메인> ENABLE_GATEWAY=1 scripts/install_server.sh
+```
+- `GATEWAY_HOST` 의 DNS 가 서버를 가리켜야 인증서가 발급된다.
+- 마스터 키, 솔트 키, DB 비밀번호, 제공사 키 암호화 키(`arg-secret-keys`)를 처음 한 번만 만든다. 값은 화면에 찍지 않고 `helm --set` 으로 넘기지 않는다.
+- LiteLLM 은 ARG 와 같은 PostgreSQL 서버의 **별도 데이터베이스·사용자**(`litellm`)를 쓴다. 그 사용자는 ARG 데이터베이스에 접속할 수 없다.
+- 평가 Job 용 게이트웨이 키를 따로 만들어 `arg-eval/arg-eval-model-key` 에 넣는다. 이미 있으면 바꾸지 않는다(게이트웨이를 처음 켜기 전에 만든 키가 있으면 지우고 다시 실행한다).
+- **솔트 키를 따로 보관한다.** 잃으면 DB 를 복원해도 저장된 제공사 키를 복호화할 수 없다.
+
+**쓰는 순서**: 모델 설정에서 제공사 등록 → 연결 테스트 → 켜기 → '게이트웨이에 반영한 모델'에 단가와 함께 추가 → 'AI 키·예산'에서 예산과 키 발급.
+
+**외부에서 부를 수 있는 경로**(그 밖은 404): `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/responses`, `/v1/embeddings`, `/v1/models`.
+
+**Claude Code 연결**([공식 문서](https://code.claude.com/docs/en/llm-gateway-connect)): `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`(팀 키), `ANTHROPIC_MODEL`.
+
+**한계**
+- 예산은 절대 상한이 아니다([측정](measurements/2026-12-28-litellm-gateway.md)). 단가가 없는 모델은 지출이 0 으로 남으므로 예산이 걸린 키에는 허용하지 않는다.
+- 80%·초과 알림은 API 서버가 5분마다 확인해 '알림' 채널로 보낸다.
+- 확인 범위: 로컬 도커의 LiteLLM 과 가짜 제공사로 모델 반영, 키 발급·폐기, 예산 거절, 사용량 표시를 확인했다. 실제 클러스터의 Ingress 경로 제한과 NetworkPolicy, 실제 제공사 호출은 확인하지 않았다.
+

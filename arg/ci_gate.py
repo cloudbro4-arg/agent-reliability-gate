@@ -7,6 +7,10 @@ PR comment. Only an ARG API token is needed here; model keys stay in the CI job'
 """
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
+import re
+
 import json
 import urllib.error
 import urllib.request
@@ -75,23 +79,38 @@ def _ok(code: int, body, what: str, expect=(200, 201, 202)):
     return body
 
 
-def _external_run(http: Http, project: str, dataset_id: str, ref: str, doc: dict) -> str:
+def _external_run(http: Http, project: str, dataset_id: str, ref: str, doc: dict, source: dict | None = None) -> str:
     agent = doc["run"]["agent"]
     body = {"dataset_id": dataset_id, "ref": ref, "model": agent["model"], "prompt_id": agent.get("prompt_id") or "unknown",
             "repeats": int(doc["run"]["repeats"]), "execute": False}
     judge = (doc["run"].get("evaluator") or {}).get("judge_model")
     if judge:
         body["judge"] = judge
+    if source:
+        body["source"] = source
     run = _ok(*http("POST", f"/v1/projects/{project}/runs", body), f"{ref} 실행 예약")
     _ok(*http("POST", f"/v1/projects/{project}/runs/{run['id']}/result", {"status": "succeeded", "result": doc}), f"{ref} 결과 업로드")
     return run["id"]
 
 
-def evaluate(http: Http, project: str, dataset_id: str, policy_id: str, base_doc: dict, head_doc: dict) -> dict:
+def source_of(repo: str | None, pr: int | None, sha: str | None) -> dict | None:
+    """서버에 함께 보낼 출처(#516). 형식이 맞지 않는 커밋 값은 빼고 보낸다. 저장소가 없으면 아무것도 보내지 않는다."""
+    if not repo:
+        return None
+    out: dict = {"repo": repo}
+    if pr:
+        out["pr_number"] = pr
+    if sha and re.fullmatch(r"[0-9a-f]{40}", sha):
+        out["commit_sha"] = sha
+    return out
+
+
+def evaluate(http: Http, project: str, dataset_id: str, policy_id: str, base_doc: dict, head_doc: dict,
+             base_source: dict | None = None, head_source: dict | None = None) -> dict:
     """Upload base/head, compare and decide on the server. Returns the server decision plus ids."""
     preflight(http, [base_doc, head_doc])
-    base_id = _external_run(http, project, dataset_id, "base", base_doc)
-    head_id = _external_run(http, project, dataset_id, "head", head_doc)
+    base_id = _external_run(http, project, dataset_id, "base", base_doc, base_source)
+    head_id = _external_run(http, project, dataset_id, "head", head_doc, head_source)
     cmp_ = _ok(*http("POST", f"/v1/projects/{project}/comparisons", {"base_run_id": base_id, "head_run_id": head_id}), "비교")
     dec = _ok(*http("POST", f"/v1/projects/{project}/comparisons/{cmp_['id']}/decision", {"policy_id": policy_id}), "결정")
     comparison = (cmp_.get("result") or {}).get("comparison") or {}
@@ -119,6 +138,10 @@ def _num(v) -> str:
     return "—" if v is None else f"{v:.4g}"
 
 
+def _side(row: dict, key: str) -> str:
+    return "해당 없음" if row.get("not_applicable") else _num(row.get(key))
+
+
 def _change(row: dict) -> str:
     ch = row.get("change")
     return "—" if ch is None else f"{ch:+.2f}{_UNIT.get(row.get('change_kind'), '')}"
@@ -133,6 +156,11 @@ def _noise(row: dict) -> str:
     note = ", ".join(x for x in (inside, "편차 미상" if row.get("noise_status") == "unknown" else "") if x)
     width = f"±{tol:.2f}{_UNIT.get(row.get('change_kind'), '')}"
     return f"{width} ({note})" if note else width
+
+
+def repository_link(api_url: str, project: str, repo: str, pr: int) -> str:
+    query = urlencode({"project": project, "tab": "repositories", "repo": repo, "pr": pr})
+    return f"[이 PR 의 기록 보기]({api_url.rstrip('/')}/?{query})"
 
 
 def markdown(res: dict, api_url: str, project: str, base_sha: str, head_sha: str) -> str:
@@ -154,11 +182,11 @@ def markdown(res: dict, api_url: str, project: str, base_sha: str, head_sha: str
         for k in _ROWS:
             r = rows.get(k)
             if r:
-                L.append(f"| {k} | {_num(r.get('base'))} | {_num(r.get('head'))} | {_change(r)} | {_noise(r)} |")
+                L.append(f"| {k} | {_side(r, 'base')} | {_side(r, 'head')} | {_change(r)} | {_noise(r)} |")
         for r in res["comparison"]["delta"]:
             if r.get("declared"):
                 nm = (r.get("n_not_measured") or {}).get("head")
-                L.append(f"| {r['name']} (평가 템플릿) | {_num(r.get('base'))} | {_num(r.get('head'))} | {_change(r)} | 절대 기준" + (f", 미측정 {nm}건" if nm else "") + " |")
+                L.append(f"| {r['name']} (평가 템플릿) | {_side(r, 'base')} | {_side(r, 'head')} | {_change(r)} | 절대 기준" + (f", 미측정 {nm}건" if nm else "") + " |")
     jr = res.get("judge_reliability")
     if jr:
         L += ["", judge_line(jr)]

@@ -125,7 +125,7 @@ export default function PolicyScreen({ slug, role }: { slug: string; role: strin
                     return (
                       <tr key={m.metric} className={f.on ? '' : 'off'}>
                         <td><input type="checkbox" aria-label={`${m.label} 사용`} checked={f.on} onChange={(e) => setRule(m.metric, { on: e.target.checked })} /></td>
-                        <td><strong>{m.label}</strong><span className="muted rule-help">{m.help}</span></td>
+                        <td><strong>{m.label}</strong><span className="muted rule-help">{m.help}{m.needs ? ` · 필요: ${m.needs}` : ''}</span></td>
                         <td className="nowrap"><input type="number" aria-label={`${m.label} 기준`} disabled={!f.on} min={m.min} max={m.max} step={m.step}
                           value={Number.isFinite(f.threshold) ? f.threshold : ''} onChange={(e) => setRule(m.metric, { threshold: e.target.value === '' ? NaN : Number(e.target.value) })} /> {m.unit_label}</td>
                         <td><select aria-label={`${m.label} 넘으면`} disabled={!f.on} value={f.severity} onChange={(e) => setRule(m.metric, { severity: e.target.value as Level })}>
@@ -146,7 +146,7 @@ export default function PolicyScreen({ slug, role }: { slug: string; role: strin
                 {cat.checks.map((c) => (
                   <li key={c.name}><label>
                     <input type="checkbox" checked={form.checks.includes(c.name)} onChange={() => setForm(toggleCheck(form, c.name, cat))} />
-                    <span><strong>{c.label}</strong> <span className="muted">{withCode(c.help)}</span></span>
+                    <span><strong>{c.label}</strong> <span className="muted">{withCode(c.help)}{c.needs ? <> · 필요: {withCode(c.needs)}</> : null}</span></span>
                   </label></li>
                 ))}
               </ul>
