@@ -105,6 +105,18 @@ spec:
             - name: ARG_GATEWAY_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- if and .Values.gateway.litellm.enabled .Values.gateway.litellm.database.enabled }}
+            # 게이트웨이 관리(모델 반영·팀 키·예산). 마스터 키는 API 파드에만 둔다. 웹·평가 Job·마이그레이션 Job 에는 넣지 않는다.
+            - name: ARG_GATEWAY_ADMIN_URL
+              value: {{ printf "http://arg-litellm.%s.svc:4000" .Release.Namespace | quote }}
+            - name: ARG_GATEWAY_MASTER_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.gateway.litellm.masterKeySecret.name }}, key: {{ .Values.gateway.litellm.masterKeySecret.key }} }
+            {{- if .Values.gateway.litellm.ingress.enabled }}
+            - name: ARG_GATEWAY_PUBLIC_URL
+              value: {{ printf "https://%s" .Values.gateway.litellm.ingress.host | quote }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.api.upstream.langfuseHost }}
             - name: ARG_TRACE_HOST
               value: {{ . | quote }}

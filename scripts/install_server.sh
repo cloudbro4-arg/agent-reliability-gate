@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 리눅스 서버 1대(x86_64)에 K3s + ARG 를 HTTPS 로 설치한다. 다시 실행해도 된다(업그레이드). 안내: docs/cloud/quickstart.md
 # 사용: sudo HOST=<도메인 또는 공인IP.nip.io> scripts/install_server.sh
+# 모델 게이트웨이(팀 키·예산)까지: sudo HOST=... GATEWAY_HOST=gateway.<HOST> ENABLE_GATEWAY=1 scripts/install_server.sh
+# 켠 사실은 STATE_DIR 에 남아 다시 실행해도 유지된다. 끄려면 ENABLE_GATEWAY=0 을 명시한다.
 set -euo pipefail
 
 STATE_DIR=${STATE_DIR:-/root}                                  # DB 비밀번호·관리자 토큰을 두는 곳(root 만 읽음)
@@ -48,10 +50,48 @@ if ! kubectl -n arg get secret arg-api-tokens >/dev/null 2>&1 || ! kubectl -n ar
 fi
 
 [ -s "$DB_PASSWORD_FILE" ] || (umask 077; openssl rand -hex 16 > "$DB_PASSWORD_FILE")
+# 모델 게이트웨이(선택). 비밀값은 처음 한 번만 만들고 helm --set 으로 넘기지 않는다(릴리스 기록에 남는다)
+gateway_state="$STATE_DIR/.arg-gateway-host"
+enable=${ENABLE_GATEWAY:-}
+[ -n "$enable" ] || { [ -s "$gateway_state" ] && enable=1 || enable=0; }
+gateway_args=()
+if [ "$enable" = 1 ]; then
+  gw_host=${GATEWAY_HOST:-}
+  [ -n "$gw_host" ] || { [ -s "$gateway_state" ] && gw_host=$(cat "$gateway_state") || gw_host="gateway.$HOST"; }
+  [[ $gw_host =~ ^[A-Za-z0-9.-]+$ ]] || fail "GATEWAY_HOST 형식이 틀렸습니다"
+  have() { kubectl -n arg get secret "$1" >/dev/null 2>&1; }
+  # DB 는 남아 있는데 솔트 키가 없으면 새로 만들지 않는다. 저장된 제공사 키를 복호화할 수 없게 된다
+  if ! have arg-litellm && have arg-litellm-db; then fail "arg-litellm-db 는 있는데 arg-litellm(솔트 키) Secret 이 없습니다. 보관해 둔 값으로 되살리세요"; fi
+  if ! have arg-litellm; then
+    printf 'master-key=sk-%s\nsalt-key=sk-%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" |
+      kubectl -n arg create secret generic arg-litellm --from-env-file=/dev/stdin >/dev/null
+  fi
+  if ! have arg-litellm-db; then
+    dbpw=$(openssl rand -hex 24)
+    printf 'password=%s\nurl=postgresql://litellm:%s@arg-postgres:5432/litellm\n' "$dbpw" "$dbpw" |
+      kubectl -n arg create secret generic arg-litellm-db --from-env-file=/dev/stdin >/dev/null
+  fi
+  have arg-secret-keys || openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' |
+    kubectl -n arg create secret generic arg-secret-keys --from-file=keys=/dev/stdin >/dev/null
+  printf '%s\n' "$gw_host" > "$gateway_state"
+  gateway_args=(--set gateway.litellm.enabled=true --set gateway.litellm.database.enabled=true
+                --set gateway.litellm.ingress.enabled=true --set gateway.litellm.ingress.host="$gw_host"
+                --set api.secrets.secretKeys.name=arg-secret-keys)
+else
+  rm -f "$gateway_state"
+fi
+
 node_ip=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 helm upgrade --install arg deploy/helm/arg -n arg -f deploy/providers/k3s/values.yaml \
   --set ingress.host="$HOST" --set api.publicOrigin="https://$HOST" \
-  --set networkPolicy.kubeApiCidr="$node_ip/32" --set localPostgres.password="$(cat "$DB_PASSWORD_FILE")" --wait --timeout 10m
+  --set networkPolicy.kubeApiCidr="$node_ip/32" --set localPostgres.password="$(cat "$DB_PASSWORD_FILE")" \
+  ${gateway_args[@]+"${gateway_args[@]}"} --wait --timeout 15m
+
+# 평가 Job 은 게이트웨이 마스터 키를 쓰지 않는다. 평가 전용 키를 처음 한 번 만든다(값은 화면에 찍지 않는다)
+if [ "$enable" = 1 ] && ! kubectl -n arg-eval get secret arg-eval-model-key >/dev/null 2>&1; then
+  kubectl -n arg exec deployment/arg-api -- python -m arg.gateway_eval_key |
+    kubectl -n arg-eval create secret generic arg-eval-model-key --from-file=key=/dev/stdin >/dev/null
+fi
 
 cat <<EOF
 
@@ -60,3 +100,7 @@ cat <<EOF
   sudo k3s kubectl -n arg get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo
 API 관리자 토큰: $STATE_DIR/arg-admin-token (비밀번호 관리자에 옮긴 뒤 지우세요)
 EOF
+if [ "$enable" = 1 ]; then
+  echo "모델 게이트웨이: https://$(cat "$gateway_state")  (키와 예산은 웹의 'AI 키·예산' 에서 만듭니다)"
+  echo "arg-litellm Secret 의 salt-key 를 안전한 곳에 따로 보관하세요. 잃으면 저장한 제공사 키를 복호화할 수 없습니다."
+fi

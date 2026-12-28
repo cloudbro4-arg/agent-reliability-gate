@@ -493,6 +493,46 @@ class GithubRepository(Stamped, Base):
     setup_pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class GatewayModel(Stamped, Base):
+    """게이트웨이에 반영한 제공사 모델(#515). 키는 llm_providers 와 게이트웨이 DB 에만 암호화돼 있다."""
+    __tablename__ = "gateway_models"
+    provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("llm_providers.id", ondelete="CASCADE"), index=True)
+    model_name: Mapped[str] = mapped_column(String(200), unique=True)
+    gateway_model_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    input_per_1m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    output_per_1m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    config_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(10))                    # pending | synced | error
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class GatewayProject(Stamped, Base):
+    """프로젝트의 게이트웨이 팀과 예산(#519)."""
+    __tablename__ = "gateway_projects"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    team_id: Mapped[str] = mapped_column(String(100))
+    max_budget_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    budget_duration: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    near_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    over_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class GatewayKey(Stamped, Base):
+    """발급한 게이트웨이 키의 기록(#519). 원문을 저장하는 열은 없다. token_id 는 게이트웨이가 돌려준 해시다."""
+    __tablename__ = "gateway_keys"
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    token_id: Mapped[str] = mapped_column(String(128), unique=True)
+    alias: Mapped[str] = mapped_column(String(100))
+    models: Mapped[list] = mapped_column(JsonType)
+    max_budget_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    budget_duration: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+    revoked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    near_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    over_sent_for: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
 class ReleaseDecision(Stamped, Base):
     __tablename__ = "release_decisions"
     comparison_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("comparisons.id", ondelete="CASCADE"), index=True)
@@ -650,4 +690,5 @@ EXPECTED_TABLES = {"organizations", "org_members", "teams", "team_members", "pro
                    "score_configs", "annotation_queues", "annotation_queue_items", "prompts", "prompt_labels",
                    "datasets", "dataset_items", "policies", "evaluation_runs", "comparisons", "release_decisions", "audit_log",
                    "github_installations", "github_deliveries", "github_failures", "human_answers",
-                   "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox", "github_repositories"}
+                   "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox", "github_repositories",
+                   "gateway_models", "gateway_projects", "gateway_keys"}

@@ -14,6 +14,7 @@ import html
 import json
 import logging
 import threading
+import time
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlsplit
 
@@ -37,7 +38,8 @@ KINDS = {
     "google_chat": Kind("Google Chat", ("chat.googleapis.com",), "/v1/spaces/"),
 }
 # Subscribable events. Add a row here when a new call site starts calling notify().
-EVENTS = {"gate.fail": "게이트 판정 실패", "gate.not_ready": "게이트 판정 불가(승인 필요)"}
+EVENTS = {"gate.fail": "게이트 판정 실패", "gate.not_ready": "게이트 판정 불가(승인 필요)",
+          "budget.near_limit": "AI 예산 80% 도달", "budget.exceeded": "AI 예산 초과"}
 TEST_EVENT = "test"
 SEVERITY = {"critical": ("심각", 0xD9534F), "warning": ("주의", 0xE8A200), "info": ("정보", 0x4BACC6)}
 
@@ -334,8 +336,10 @@ def deliver_due(session_factory, *, now: dt.datetime | None = None, resolver=Non
 class Worker:
     """Background delivery thread. `wake()` sends newly queued rows without waiting for the next poll."""
 
-    def __init__(self, session_factory, net: dict | None = None, interval: float = 10.0):
+    def __init__(self, session_factory, net: dict | None = None, interval: float = 10.0, periodic=None, every: float = 300.0):
+        """`periodic(db)` 는 `every` 초마다 한 번 부른다(게이트웨이 예산 확인)."""
         self._sf, self._net, self._interval = session_factory, net or {}, interval
+        self._periodic, self._every, self._next = periodic, every, 0.0
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -355,6 +359,13 @@ class Worker:
     def _run(self) -> None:
         while not self._stop.is_set():
             self._wake.clear()
+            if self._periodic and time.monotonic() >= self._next:
+                self._next = time.monotonic() + self._every
+                try:
+                    with self._sf() as db:
+                        self._periodic(db)
+                except Exception as e:
+                    _log.warning("주기 확인 오류: %s", type(e).__name__)
             try:
                 deliver_due(self._sf, **self._net)
             except Exception as e:      # keep the thread alive (DB restart etc.); type only, no payload or URL

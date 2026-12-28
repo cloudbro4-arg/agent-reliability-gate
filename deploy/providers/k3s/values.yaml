@@ -24,3 +24,12 @@ ingress:
     traefik.ingress.kubernetes.io/router.middlewares: arg-redirect-https@kubernetescrd,arg-security-headers@kubernetescrd
 backup:
   enabled: false
+# 게이트웨이를 켜면(ENABLE_GATEWAY=1) 쓰는 값. 관리 API 를 확인한 이미지로 고정한다(docs/measurements/2026-12-28-litellm-gateway.md)
+gateway:
+  litellm:
+    image: { digest: "sha256:81ce9f779284689bbd209a3b366060d5fc5140bf2d8b9725650f35e2409a2248" }
+    ingress:
+      className: traefik
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+        traefik.ingress.kubernetes.io/router.middlewares: arg-redirect-https@kubernetescrd,arg-security-headers@kubernetescrd

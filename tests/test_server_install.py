@@ -3,6 +3,7 @@
 실제 서버·AWS 없이, 스크립트는 kubectl·helm 등을 가짜 명령으로 바꿔 실행하고 템플릿은 내용으로 확인한다.
 """
 import os
+import re
 import pathlib
 import shutil
 import stat
@@ -113,3 +114,21 @@ def test_aws_template_runs_the_install_script_and_reports_the_result():
     user_data = str(vm["UserData"])
     assert "scripts/install_server.sh" in user_data and "SUCCESS" in user_data and "FAILURE" in user_data
     assert resources("AWS::CloudFormation::WaitCondition")   # 설치가 끝나야 스택이 성공한다
+
+
+def test_gateway_is_off_by_default_stays_on_after_rerun_and_secrets_are_not_passed_to_helm(tmp_path):
+    assert run(tmp_path).returncode == 0
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert "gateway.litellm" not in calls and "arg-litellm" not in calls
+    out = run(tmp_path, ENABLE_GATEWAY="1")
+    assert out.returncode == 0, out.stderr
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert "gateway.litellm.ingress.host=gateway.arg.example.com" in calls
+    assert not re.search(r"--set [^ ]*(master-key|salt|sk-)", calls) and not re.search(r"sk-[0-9a-f]{20}", out.stdout + calls)
+    (tmp_path / "calls").write_text("", encoding="utf-8")
+    assert run(tmp_path).returncode == 0
+    assert "gateway.litellm.database.enabled=true" in (tmp_path / "calls").read_text(encoding="utf-8")
+    (tmp_path / "calls").write_text("", encoding="utf-8")
+    assert run(tmp_path, ENABLE_GATEWAY="0").returncode == 0
+    assert "gateway.litellm" not in (tmp_path / "calls").read_text(encoding="utf-8")
+
