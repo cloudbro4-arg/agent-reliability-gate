@@ -2,6 +2,8 @@
 # 리눅스 서버 1대(x86_64)에 K3s + ARG 를 HTTPS 로 설치한다. 다시 실행해도 된다(업그레이드). 안내: docs/cloud/quickstart.md
 # 사용: sudo HOST=<도메인 또는 공인IP.nip.io> scripts/install_server.sh
 # 모델 게이트웨이(팀 키·예산)까지: sudo HOST=... GATEWAY_HOST=gateway.<HOST> ENABLE_GATEWAY=1 scripts/install_server.sh
+# 게시 이미지 대신 지금 받은 소스로 빌드해 설치: sudo HOST=... BUILD_IMAGES=1 scripts/install_server.sh
+#   (아직 태그를 올리지 않은 브랜치·main 을 시험할 때. 다시 실행할 때도 붙여야 게시 이미지로 돌아가지 않는다)
 # 켠 사실은 STATE_DIR 에 남아 다시 실행해도 유지된다. 끄려면 ENABLE_GATEWAY=0 을 명시한다.
 set -euo pipefail
 
@@ -81,11 +83,26 @@ else
   rm -f "$gateway_state"
 fi
 
+image_args=()
+if [ "${BUILD_IMAGES:-0}" = 1 ]; then
+  command -v docker >/dev/null || { apt-get update && apt-get install -y docker.io docker-buildx; }
+  tag="local-$(git rev-parse --short=12 HEAD)"
+  # 이름:Dockerfile:target. K3s 는 docker 와 다른 containerd 를 쓰므로 빌드한 이미지를 옮겨 넣는다
+  for spec in arg-api:Dockerfile:api arg-eval-runner:Dockerfile:eval arg-web:Dockerfile.web:; do
+    IFS=: read -r name file target <<<"$spec"
+    DOCKER_BUILDKIT=1 docker build -f "deploy/docker/$file" ${target:+--target "$target"} -t "$name:$tag" .
+    docker save "$name:$tag" | k3s ctr images import -
+  done
+  for part in api:arg-api eval:arg-eval-runner web:arg-web; do
+    image_args+=(--set "image.${part%%:*}.repository=docker.io/library/${part#*:}" --set "image.${part%%:*}.tag=$tag")
+  done
+fi
+
 node_ip=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 helm upgrade --install arg deploy/helm/arg -n arg -f deploy/providers/k3s/values.yaml \
   --set ingress.host="$HOST" --set api.publicOrigin="https://$HOST" \
   --set networkPolicy.kubeApiCidr="$node_ip/32" --set localPostgres.password="$(cat "$DB_PASSWORD_FILE")" \
-  ${gateway_args[@]+"${gateway_args[@]}"} --wait --timeout 15m
+  ${gateway_args[@]+"${gateway_args[@]}"} ${image_args[@]+"${image_args[@]}"} --wait --timeout 15m
 
 # 평가 Job 은 게이트웨이 마스터 키를 쓰지 않는다. 평가 전용 키를 처음 한 번 만든다(값은 화면에 찍지 않는다)
 if [ "$enable" = 1 ] && ! kubectl -n arg-eval get secret arg-eval-model-key >/dev/null 2>&1; then

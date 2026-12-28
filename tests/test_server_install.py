@@ -132,3 +132,18 @@ def test_gateway_is_off_by_default_stays_on_after_rerun_and_secrets_are_not_pass
     assert run(tmp_path, ENABLE_GATEWAY="0").returncode == 0
     assert "gateway.litellm" not in (tmp_path / "calls").read_text(encoding="utf-8")
 
+
+
+def test_build_images_uses_the_built_tag_and_the_default_uses_published_ones(tmp_path):
+    assert run(tmp_path).returncode == 0
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert "image.api.tag" not in calls
+    for name, body in {"docker": '#!/bin/sh\necho "docker $*" >> "$FAKE_LOG"\n', "git": "#!/bin/sh\necho abc123\n"}.items():
+        (tmp_path / "bin" / name).write_text(body, encoding="utf-8")
+        (tmp_path / "bin" / name).chmod(0o755)
+    r = run(tmp_path, BUILD_IMAGES="1")
+    assert r.returncode == 0, r.stderr
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert "--target api" in calls and "--target eval" in calls and "Dockerfile.web -t arg-web:local-abc123" in calls
+    for part in ("api", "eval", "web"):
+        assert f"image.{part}.tag=local-abc123" in calls

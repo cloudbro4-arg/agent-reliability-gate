@@ -22,6 +22,8 @@ sudo HOST=arg.example.com scripts/install_server.sh      # 내 도메인 또는 
 [install_server.sh](../../scripts/install_server.sh) 가 K3s·Helm·cert-manager 설치, HTTPS 설정, API 토큰과 DB 비밀번호 생성, ARG 설치를 차례로 한다. 비밀값은 화면에 찍지 않고 `/root` 아래 root 만 읽는 파일에 둔다. **다시 실행하면 업그레이드**이고 토큰과 DB 비밀번호는 그대로다.
 이 스크립트가 생기기 전에 손으로 설치한 서버는 그때 만든 비밀번호 파일을 알려 줘야 한다: `sudo HOST=... DB_PASSWORD_FILE=$HOME/.arg-db-password scripts/install_server.sh`.
 
+게시 이미지(`deploy/providers/k3s/values.yaml` 의 `tag`)는 그 버전의 태그를 올린 뒤에 생긴다. 아직 태그가 없는 브랜치나 `main` 을 시험할 때는 `BUILD_IMAGES=1` 을 붙인다. 서버에서 Docker 로 `api`·`eval`·`web` 이미지를 빌드해 K3s 에 넣는다(시간이 더 걸리고, 다시 실행할 때도 붙여야 한다).
+
 ## 2. 로그인
 ```sh
 sudo k3s kubectl -n arg get pods,certificate      # 모두 Running, 인증서 READY=True (발급에 1~2분)
