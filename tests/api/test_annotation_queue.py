@@ -132,7 +132,7 @@ def test_complete_blocked_for_non_locker(api, project, engine):
 def test_complete_validates_against_queue_score_config(api, project, engine):
     """큐에 categorical ScoreConfig 를 붙이면 완료 시 그 척도로 점수를 검증한다."""
     # ScoreConfig 는 아직 API 가 없어 DB 에 직접 넣는다(#55 모델만 있음).
-    r = api.post("/v1/projects/p1/datasets", json={"name": "d", "version": "1", "digest": "abcd", "n_cases": 1}, headers=hdr("alice"))
+    r = api.post("/v1/projects/p1/datasets", json={"name": "d", "version": "1", "digest": "abcd", "n_cases": 1, "labels": ["other"]}, headers=hdr("alice"))
     pid = None
     with OrmSession(engine) as s:
         from arg.db.models import Project

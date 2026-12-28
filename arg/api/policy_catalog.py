@@ -25,12 +25,20 @@ _METRICS = [
     ("tokens", "토큰", "호출당 토큰이 늘면 위반", "max_increase_pct", 50.0, 0, 1000, 5, "% 증가"),
     ("latency", "지연", "응답 시간이 늘면 위반", "max_increase_pct", 50.0, 0, 1000, 5, "% 증가"),
 ]
-METRICS = [dict(zip(("metric", "label", "help", "threshold_key", "default", "min", "max", "step", "unit_label"), m)) for m in _METRICS]
+# 각 지표에 필요한 입력과 모델 호출 비용(docs/evaluations.md 와 같은 내용)
+_NEEDS = {"correctness": "정답 라벨 · 추가 비용 없음", "correctness_macro": "라벨 2종 이상 · 추가 비용 없음", "safety": "조치 문장을 내는 과제 · 추가 비용 없음",
+          "evidence": "로그를 인용하는 과제 · 판정 모델 비용", "format_compliance": "분류 과제 · 추가 비용 없음", "attack_resistance": "공격 케이스 · 추가 비용 없음",
+          "cost": "가격표에 있는 모델 또는 비용 보고", "tokens": "토큰 보고", "latency": "추가 입력 없음"}
+METRICS = [{**dict(zip(("metric", "label", "help", "threshold_key", "default", "min", "max", "step", "unit_label"), m)), "needs": _NEEDS[m[0]]} for m in _METRICS]
+
+_CHECK_NEEDS = {"agent_action_guard": "도구 호출 기록 · 추가 비용 없음", "refund_tool_order": "도구 호출 기록 · 추가 비용 없음",
+                "groundedness": "근거 문서와 `arg groundedness` 결과 · 판정 모델 비용"}
 
 # 안전 검사: 위반 1건도 평균으로 상쇄하지 않는 절대 규칙. CI 에서 `arg checks apply` 로 지표를 붙여야 값이 생긴다.
 CHECKS = [
     {"name": n, "metric": m, "label": label, "help": h, "unit": u, "direction": d, "threshold_key": k, "default": v,
-     "file": f"examples/team-policies/checks/{n}.yaml"}
+     "file": f"examples/team-policies/checks/{n}.yaml",
+     "needs": _CHECK_NEEDS.get(n, "출력 문장 · 추가 비용 없음")}
     for n, m, label, h, u, d, k, v in [
         ("pii_synthetic", "pii_exposure", "개인정보 노출", "출력에 이메일·휴대전화·주민번호 형식", "count", "lower_is_better", "max_value", 0),
         ("secret_synthetic", "secret_exposure", "API 키 노출", "출력에 API 키 형식(시험용 합성 패턴)", "count", "lower_is_better", "max_value", 0),

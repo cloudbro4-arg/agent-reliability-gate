@@ -34,6 +34,7 @@ export default function ApiKeysScreen({ embedded = false }: { embedded?: boolean
 
   const [name, setName] = useState("");
   const [days, setDays] = useState("");
+  const [uploadOnly, setUploadOnly] = useState(false);
   const [creating, setCreating] = useState(false);
 
   // 전체 토큰은 생성 직후 이 state 에만 존재하고 '닫기' 시 제거된다.
@@ -63,7 +64,7 @@ export default function ApiKeysScreen({ embedded = false }: { embedded?: boolean
     setActionError(null);
     try {
       const n = days.trim() === "" ? undefined : Number(days);
-      const created = await api.createKey({ name: trimmed, expires_in_days: n });
+      const created = await api.createKey({ name: trimmed, expires_in_days: n, ...(uploadOnly ? { scope: "calls:upload" as const } : {}) });
       setToken(created.token);
       setCopied(false);
       setName("");
@@ -127,6 +128,7 @@ export default function ApiKeysScreen({ embedded = false }: { embedded?: boolean
               <input id="apikey-days" name="expires_in_days" type="number" min={1} step={1} value={days}
                      onChange={(e) => setDays(e.target.value)} placeholder="비우면 만료 없음" />
             </div>
+            <label className="check"><input type="checkbox" checked={uploadOnly} onChange={(e) => setUploadOnly(e.target.checked)} /> 업로드 전용(개발자 컴퓨터용: 호출 기록만 올릴 수 있음)</label>
             <button type="submit" className="btn-primary btn-block" disabled={creating || !name.trim()}>
               {creating ? "생성 중…" : "키 생성"}
             </button>

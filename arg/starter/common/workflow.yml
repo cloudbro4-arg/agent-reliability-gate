@@ -1,0 +1,168 @@
+# ARG PR 평가. PR 의 base 와 head 에서 내 함수(`--entry`)로 케이스를 돌려 비교하고 "ARG gate" 검사로 판정한다.
+#
+# 처음 도입할 때의 순서: 이 파일을 추가하는 PR 병합 → policies/default.yaml 승인(arg policy approve) 병합 →
+#   저장소 Settings 의 Rules(또는 Branches)에서 "ARG gate" 를 필수 검사로 지정. 지정은 반드시 마지막에 한다.
+# 필요한 것: cases/cases.jsonl 과 cases/labels.json, policies/default.yaml. 모델을 부르는 함수면 시크릿 ARG_GATEWAY_KEY 와 변수 ARG_GATEWAY_URL.
+# ARG 서버에 기록하려면 변수 ARG_API_URL, ARG_PROJECT, ARG_DATASET_ID, ARG_POLICY_ID 와 시크릿 ARG_API_TOKEN 을 모두 둔다(일부만 두면 실패한다).
+#
+# 작업을 둘로 나눈다. PR 코드를 실행하는 eval 작업에는 쓰기 권한과 ARG 토큰이 없다. fork PR 은 평가하지 않고 실패한다(pull_request_target 을 쓰지 않는다).
+# 정책·평가 템플릿·판정 기준은 PR head 가 아니라 base 에서 읽는다.
+# 한계: PR 을 올릴 수 있는 사람은 이 워크플로와 자기 함수를 바꿀 수 있다. 악의적인 내부 사용자를 막는 장치가 아니다.
+#   .github/workflows/, policies/, checks/, rubrics/, cases/ 에 CODEOWNERS 를 둔다.
+name: arg-pr-eval
+on:
+  pull_request:
+permissions: {}
+concurrency:
+  group: arg-pr-eval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  eval:
+    name: ARG eval
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      ENTRY: myapp.classify:run          # 내 함수 `def run(text: str) -> str`
+      NOT_APPLICABLE: ""                 # 과제에 해당 없는 지표: safety,evidence,correctness
+      ARG_SPEC: "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: {ref: "${{ github.event.pull_request.base.sha }}", path: base, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: {ref: "${{ github.event.pull_request.head.sha }}", path: head, persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with: {python-version: "3.12"}
+      - name: install
+        # base 와 head 의 의존성이 다를 수 있어 가상 환경을 따로 만든다
+        run: |
+          for side in base head; do
+            python -m venv "venv-$side"
+            "venv-$side/bin/pip" install -q "$ARG_SPEC"
+            if [ -f "$side/requirements.txt" ]; then "venv-$side/bin/pip" install -q -r "$side/requirements.txt"; fi
+          done
+      - name: base
+        working-directory: base
+        env:
+          ARG_GATEWAY_URL: ${{ vars.ARG_GATEWAY_URL }}
+          ARG_GATEWAY_KEY: ${{ secrets.ARG_GATEWAY_KEY }}
+        run: ../venv-base/bin/arg run --ref base --entry "$ENTRY" --cases ../head/cases/cases.jsonl --judge none --cross-judge none --repeats 3 --no-trace --not-applicable "$NOT_APPLICABLE" --out ../out/base.json
+      - name: head
+        working-directory: head
+        env:
+          ARG_GATEWAY_URL: ${{ vars.ARG_GATEWAY_URL }}
+          ARG_GATEWAY_KEY: ${{ secrets.ARG_GATEWAY_KEY }}
+        run: ../venv-head/bin/arg run --ref head --entry "$ENTRY" --cases cases/cases.jsonl --judge none --cross-judge none --repeats 3 --no-trace --not-applicable "$NOT_APPLICABLE" --out ../out/head.json
+      - name: rubric
+        env:
+          ARG_GATEWAY_URL: ${{ vars.ARG_GATEWAY_URL }}
+          ARG_GATEWAY_KEY: ${{ secrets.ARG_GATEWAY_KEY }}
+          ARG_JUDGE_MODEL: ${{ vars.ARG_JUDGE_MODEL }}
+        run: |
+          for r in base/rubrics/*.yaml; do
+            [ -e "$r" ] || continue
+            for side in base head; do
+              venv-base/bin/arg rubric "out/$side.json" --rubric "$r" --inputs head/cases/cases.jsonl --judge "$ARG_JUDGE_MODEL" --yes --out "out/$side.json"
+            done
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: arg-results
+          path: |
+            out/base.json
+            out/head.json
+          retention-days: 3
+
+  gate:
+    name: ARG gate
+    needs: eval
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      ARG_SPEC: "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: {ref: "${{ github.event.pull_request.base.sha }}", path: base, persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with: {python-version: "3.12"}
+      - name: install
+        run: pip install -q "$ARG_SPEC"
+      - name: eval status
+        env:
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          EVAL_RESULT: ${{ needs.eval.result }}
+        run: |
+          mkdir -p out
+          if [ "$IS_FORK" = "true" ]; then why="fork 에서 온 PR 은 평가하지 않는다(시크릿을 주지 않는다)."
+          elif [ "$EVAL_RESULT" != "success" ]; then why="평가 작업이 끝나지 않았다($EVAL_RESULT). ARG eval 작업의 로그를 확인한다."
+          else exit 0; fi
+          printf 'ARG PR 평가: NOT READY\n%s\n' "$why" | tee out/comment.md
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: {name: arg-results, path: out}
+      - name: compare and gate
+        env:
+          ARG_API_URL: ${{ vars.ARG_API_URL }}
+          ARG_PROJECT: ${{ vars.ARG_PROJECT }}
+          ARG_DATASET_ID: ${{ vars.ARG_DATASET_ID }}
+          ARG_POLICY_ID: ${{ vars.ARG_POLICY_ID }}
+          ARG_API_TOKEN: ${{ secrets.ARG_API_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p out
+          note() { printf '%s\n' "$@" | tee out/comment.md; }
+          for f in out/base.json out/head.json; do
+            if [ ! -f "$f" ]; then note "ARG PR 평가: NOT READY" "결과 파일이 없다: $f"; exit 1; fi
+          done
+          # 판정 기준은 base 의 것을 쓴다
+          checks=$(ls base/checks/*.yaml 2>/dev/null || true)
+          if [ -n "$checks" ]; then
+            for side in base head; do arg checks apply "out/$side.json" --check $checks; done
+          fi
+          given=0; missing=""
+          for v in ARG_API_URL ARG_PROJECT ARG_DATASET_ID ARG_POLICY_ID; do
+            if [ -n "${!v:-}" ]; then given=$((given+1)); else missing="$missing $v"; fi
+          done
+          if [ "$given" -gt 0 ]; then
+            [ -n "${ARG_API_TOKEN:-}" ] || missing="$missing ARG_API_TOKEN(secret)"
+            if [ -n "$missing" ]; then note "ARG PR 평가: NOT READY" "ARG 서버 설정이 일부만 있다. 빠진 값:$missing"; exit 1; fi
+            code=0
+            arg ci-gate --api "$ARG_API_URL" --project "$ARG_PROJECT" --dataset-id "$ARG_DATASET_ID" --policy-id "$ARG_POLICY_ID" \
+              --base out/base.json --head out/head.json --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --out out/gate.json --md out/comment.md || code=$?
+            if [ ! -f out/comment.md ]; then note "ARG PR 평가: NOT READY" "ARG 서버에서 판정을 받지 못했다(종료 코드 $code)."; fi
+            exit "$code"
+          fi
+          if [ ! -f base/policies/default.yaml ]; then
+            note "ARG PR 평가: NOT READY" \
+              "기본 브랜치에 정책 파일(policies/default.yaml)이 없다. ARG 를 처음 추가하는 PR 이면 정상이다." \
+              '이 PR 을 병합한 뒤 만드는 PR 부터 판정한다. "ARG gate" 를 필수 검사로 지정하는 것은 그 다음이다.'
+            exit 1
+          fi
+          arg compare out/base.json out/head.json --out-dir out --name comparison
+          # 팀 정책 연결을 쓰면: arg gate out/comparison.json --attachments base/policies/attachments.yaml --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_BASE_REF"
+          code=0
+          arg gate out/comparison.json --policy base/policies/default.yaml --out out/gate.json > out/gate.md || code=$?
+          cat out/gate.md
+          if [ -f out/gate.json ]; then
+            arg report out/comparison.json --format github --gate out/gate.json --out out/comment.md
+            { echo; cat out/gate.md; } >> out/comment.md
+          else
+            note "ARG PR 평가: NOT READY" "판정하지 못했다(종료 코드 $code)."
+          fi
+          exit "$code"
+      - name: comment
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          [ -f out/comment.md ] || exit 0
+          arg pr-comment --repo "$GITHUB_REPOSITORY" --pr "$PR" --body-file out/comment.md --marker "<!-- arg-pr-eval -->" || echo "::warning::PR 코멘트를 게시하지 못했다"

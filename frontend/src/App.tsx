@@ -40,8 +40,8 @@ export function MetricsTable({ data }: { data: Comparison }) {
           return (
             <tr key={r.name}>
               <th scope="row">{METRIC_LABEL[r.name] ?? r.name}</th>
-              <td>{fmtValue(r.name, r.base)}</td>
-              <td>{fmtValue(r.name, r.head)}</td>
+              <td>{r.not_applicable ? '해당 없음' : fmtValue(r.name, r.base)}</td>
+              <td>{r.not_applicable ? '해당 없음' : fmtValue(r.name, r.head)}</td>
               <td className={`tone-${v.tone}`}>{v.change}</td>
               <td>
                 {v.note && <span className={`pill tone-${v.tone}`}>{v.note}</span>}

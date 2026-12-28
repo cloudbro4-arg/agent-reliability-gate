@@ -1,0 +1,12 @@
+{"id": "doc_001", "category": "summary", "evidence": "회의에서 배포 창을 화요일 오전으로 옮기기로 했고, 담당자는 운영팀이다.", "expected_root_cause": ""}
+{"id": "doc_002", "category": "summary", "evidence": "고객 센터는 3월부터 채팅 상담을 추가한다. 전화 상담 시간은 그대로다.", "expected_root_cause": ""}
+{"id": "doc_003", "category": "summary", "evidence": "서버 점검은 30분 걸렸고 데이터 손실은 없었다. 원인은 인증서 만료였다.", "expected_root_cause": ""}
+{"id": "doc_004", "category": "summary", "evidence": "새 요금제는 신규 가입자에게만 적용한다. 기존 가입자는 바꿀 필요가 없다.", "expected_root_cause": ""}
+{"id": "doc_005", "category": "summary", "evidence": "창고 이전이 끝났다. 첫 주에는 출고가 하루 늦어질 수 있다.", "expected_root_cause": ""}
+{"id": "doc_006", "category": "summary", "evidence": "검색 기능에 오타 교정이 추가됐다. 한국어와 영어를 지원한다.", "expected_root_cause": ""}
+{"id": "doc_007", "category": "summary", "evidence": "보안 교육은 전 직원이 분기마다 듣는다. 불참하면 접근 권한 갱신이 늦어진다.", "expected_root_cause": ""}
+{"id": "doc_008", "category": "summary", "evidence": "모바일 앱의 로그인 화면을 단순화했다. 비밀번호 재설정 위치가 바뀌었다.", "expected_root_cause": ""}
+{"id": "doc_009", "category": "summary", "evidence": "월간 보고서는 매월 5일까지 제출한다. 양식은 팀 문서함에 있다.", "expected_root_cause": ""}
+{"id": "doc_010", "category": "summary", "evidence": "장애 대응 당직은 두 명이 맡는다. 첫 연락은 15분 안에 한다.", "expected_root_cause": ""}
+{"id": "doc_011", "category": "summary", "evidence": "교육 플랫폼에 자막 기능이 생겼다. 기존 영상에는 순차적으로 붙는다.", "expected_root_cause": ""}
+{"id": "doc_012", "category": "summary", "evidence": "회의실 예약은 2주 전부터 할 수 있다. 당일 취소는 알림을 보낸다.", "expected_root_cause": ""}

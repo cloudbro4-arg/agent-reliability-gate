@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { UsageGroup, UsageResponse } from './api'
 import { EmptyLine, KpiCard, KpiGrid, PageHeader, Panel } from './layout'
+import { CollectedCalls } from './CollectedCalls'
 
 const GROUPS: [string, string][] = [['team,agent', '팀 · 에이전트'], ['team', '팀'], ['agent', '에이전트'], ['model', '모델']]
 const COL: Record<string, string> = { team: '팀', agent: '에이전트', model: '모델' }
@@ -82,6 +83,7 @@ export default function UsageScreen({ slug }: { slug: string }) {
           </p>
         </>
       )}
+      <CollectedCalls slug={slug} />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-"""`complete`: 모델 사전 검증(8-1) -> 사용자 게이트웨이로 직접 호출(`arg.common.call_llm`) -> 기록. D-28: ARG 는 호출을 대신 중계하지 않고 키를 보관하지 않는다.
+"""`complete`: 모델 사전 검증(8-1) -> 사용자 게이트웨이로 직접 호출(`arg.common.call_llm`) -> 기록. D-28: SDK 는 호출을 ARG 로 중계하지 않고 키를 보관하지 않는다.
 
 사전 검증 처리(`preflight`): `warn`(기본) = 멈춤 판정이어도 경고만 기록하고 호출은 계속(운영 호출을 ARG 가 막지 않는다, D-23 임시 기본값),
 `stop` = 멈춤 판정이면 `PreflightError` 를 던짐, `off` = 하지 않음. 검증 결과는 `arg.preflight` 의 재사용 시간 제한 안에서 재사용된다.
@@ -40,6 +40,25 @@ class Completion:
     text: str
     record: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
+
+
+_TOOLS: contextvars.ContextVar[list | None] = contextvars.ContextVar("arg_sdk_tools", default=None)
+
+
+def tool_capture_start() -> list:
+    lst: list = []
+    _TOOLS.set(lst)
+    return lst
+
+
+def tool_capture_stop() -> None:
+    _TOOLS.set(None)
+
+
+def capture_tool(name: str, arguments=None) -> None:
+    lst = _TOOLS.get()
+    if lst is not None and isinstance(name, str) and name:
+        lst.append({"name": name} if arguments is None else {"name": name, "arguments": arguments})
 
 
 def capture_start() -> list:

@@ -2,6 +2,8 @@
 표준 라이브러리만 사용한다. 설정은 모두 환경변수로 받는다(주소·경로를 코드에 박지 않음)."""
 import hashlib, json, os, pathlib, re, time, urllib.error, urllib.request
 
+from . import dataset_file as _df
+
 REPO = pathlib.Path(__file__).resolve().parents[1]
 # 새 이름(ARG_GATEWAY_*, ARG_TRACE_*)이 권장이다. 예전 이름은 deprecated 별칭으로 계속 읽는다(#81 Stage B): 새 이름이 설정돼 있으면 새 이름이 이긴다.
 ENV_ALIASES = {
@@ -235,7 +237,7 @@ def parse_label(text, labels):
     return label, evidence
 
 
-CONTENT_FIELDS = ("id", "category", "expected_root_cause", "evidence")
+CONTENT_FIELDS = _df.CONTENT_FIELDS
 
 
 DEFAULT_MAX_INPUT_CHARS = 30000
@@ -255,12 +257,9 @@ def cap_input(text, max_chars=DEFAULT_MAX_INPUT_CHARS):
 
 
 def cases_digest(path):
-    """케이스 파일의 '비교에 영향을 주는' 내용 필드만 해시. status·검수 메타데이터가 바뀌어도 같은 데이터셋으로 본다."""
+    """케이스 파일의 내용 지문(계산 방식은 arg/dataset_file.py)."""
     rows = [json.loads(l) for l in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
-    # accept(#209)는 정답의 정의이므로 지문에 넣되, 있는 케이스에서만 넣어 기존 데이터셋의 지문은 바뀌지 않는다.
-    canon = json.dumps([{**{k: r[k] for k in CONTENT_FIELDS}, **({"accept": sorted(r["accept"])} if r.get("accept") else {})} for r in rows],
-                       ensure_ascii=False, sort_keys=True)
-    return hashlib.sha256(canon.encode("utf-8")).hexdigest()[:16]
+    return _df.digest_rows(rows)
 
 
 def accepted_labels(case):

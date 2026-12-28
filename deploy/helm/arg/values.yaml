@@ -128,6 +128,19 @@ gateway:
     resources:
       requests: { cpu: 100m, memory: 512Mi }
       limits: { cpu: "1", memory: 1Gi }
+    # DB 를 켜면 제공사 키 반영, 팀 키, 예산, 사용량 조회를 쓸 수 있다(#515 #518 #519). 이때 이미지는 digest 로만 받는다.
+    database:
+      enabled: false
+      urlSecret: { name: arg-litellm-db, key: url }          # 키 url: postgresql://litellm:<pw>@<host>:5432/litellm
+      passwordKey: password                                  # 같은 Secret. 번들 DB 모드에서 DB 사용자를 만들 때 쓴다
+      createInCluster: true                                  # 번들 PostgreSQL 에 사용자·데이터베이스를 만드는 Job. 외부 DB 는 false 로 두고 미리 만든다
+    saltKeySecret: { name: arg-litellm, key: salt-key }      # DB 에 저장하는 제공사 키의 암호화 키. 잃으면 복호화할 수 없다
+    ingress:                                                 # AI 도구가 밖에서 부르는 주소. LLM 호출 경로만 연다(관리 경로 없음)
+      enabled: false
+      host: ""
+      className: ""
+      tlsSecretName: arg-gateway-tls
+      annotations: {}
 
 networkPolicy:
   enabled: true

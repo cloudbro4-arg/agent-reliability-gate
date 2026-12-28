@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from .. import notify
+from .. import gateway, notify
+from ..adapters.litellm_admin import LiteLLMAdmin
 from ..adapters import model_gateway as mg
 from ..adapters import trace_store as ts
 from ..db import session as dbs
@@ -35,7 +36,7 @@ def _executor(name: str) -> Executor:
 def create_app(settings: Settings | None = None, session_factory: sessionmaker[Session] | None = None, auth: AuthBackend | None = None,
                executor: Executor | None = None, model_gateway=None, trace_store=None, telemetry: Telemetry | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    app = FastAPI(title="ARG API", version="0.1.1", docs_url="/docs", openapi_url="/openapi.json")
+    app = FastAPI(title="ARG API", version="0.1.2", docs_url="/docs", openapi_url="/openapi.json")
     app.state.settings = settings
     app.state.session_factory = session_factory or dbs.make_session_factory(dbs.make_engine())
     # 인증: 파일 토큰(기존 흐름)을 먼저 보고, 없으면 DB 발급 키(#60, CI/머신 인증)를 본다. 둘 다 AuthBackend 인터페이스.
@@ -48,7 +49,10 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.state.trace_store = trace_store if trace_store is not None else ts.from_env()
     # Notification outbox sender (#323). Off by default so tests drive delivery themselves; from_env turns it on.
     app.state.notify_net = {}      # tests swap resolver/opener here
-    app.state.notifier = notify.Worker(app.state.session_factory)
+    # 게이트웨이 관리(#515, #519). 환경 변수가 없으면 configured=False 이고 화면은 켜는 방법만 보인다
+    app.state.gateway_admin = LiteLLMAdmin()
+    app.state.notifier = notify.Worker(app.state.session_factory,
+                                       periodic=lambda db: gateway.check_budgets(db, app.state.gateway_admin))
     if settings.notify_worker:
         app.state.notifier.start()
     # 로그인 brute-force 보호(#126): in-process 슬라이딩 윈도우. 단일 노드 전제, 외부 의존 없음.
@@ -70,6 +74,14 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.include_router(llm_router)
     from .notification_routes import router as notification_router
     app.include_router(notification_router)
+    from .repo_routes import router as repo_router
+    app.include_router(repo_router)
+    from .github_admin import router as github_admin_router
+    app.include_router(github_admin_router)
+    from .gateway_routes import router as gateway_router
+    app.include_router(gateway_router)
+    from .call_routes import router as call_router
+    app.include_router(call_router)
 
     @app.get("/metrics", tags=["meta"], include_in_schema=False)
     def metrics(request: Request):

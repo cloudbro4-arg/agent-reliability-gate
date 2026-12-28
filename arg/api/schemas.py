@@ -36,6 +36,22 @@ class DatasetIn(BaseModel):
     digest: str = Field(min_length=4, max_length=64)
     n_cases: int = Field(ge=1)
     source_uri: str | None = None
+    labels: list[str] | None = None
+    eval_profile: Literal["ci_failure", "classification"] | None = None
+
+
+class DatasetImportIn(BaseModel):
+    """케이스 파일과 라벨 집합을 한 번에 등록(#511 #505). 지문은 서버가 계산한다."""
+    name: str = Field(min_length=1, max_length=120)
+    version: str = Field(min_length=1, max_length=64)
+    cases_jsonl: str = Field(min_length=1)
+    labels: list[str]
+    eval_profile: Literal["ci_failure", "classification"] = "classification"
+
+
+class DatasetLabelsIn(BaseModel):
+    labels: list[str]
+    eval_profile: Literal["ci_failure", "classification"] | None = None
 
 
 class DatasetItemIn(BaseModel):
@@ -60,7 +76,7 @@ class ApiKeyIn(BaseModel):
     """API 키 발급 요청(#60). subject 는 선택 — 비관리자는 생략(자기 자신)만 허용된다."""
     name: str = Field(min_length=1, max_length=80, description="키 식별용 메모(비밀 아님)")
     subject: str | None = Field(default=None, max_length=200, description="관리자만 지정 가능. 생략 시 호출자 자신")
-    scope: Literal["project"] = "project"
+    scope: Literal["project", "calls:upload"] = "project"      # calls:upload 는 호출 기록 업로드만
     expires_in_days: int | None = Field(default=None, ge=1, le=3650, description="만료일수. 생략 시 무기한")
     owner_type: Literal["user", "team"] = Field(default="user", description="키 소유자 종류(#290). 기본은 발급 대상 사용자")
     owner_id: str | None = Field(default=None, max_length=64, description="team 이면 필수(팀 id). user 이면 생략")
@@ -77,16 +93,24 @@ class PolicyCheckIn(BaseModel):
     yaml: str | None = Field(default=None, max_length=200_000)
 
 
+class SourceIn(BaseModel):
+    """CI 가 평가한 저장소·PR·커밋(#516). 업로드하는 쪽의 주장이다."""
+    repo: str = Field(max_length=300, pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+    pr_number: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+
+
 class RunIn(BaseModel):
     dataset_id: str
     ref: Literal["base", "head", "adhoc"] = "adhoc"
-    model: str = Field(min_length=1, max_length=120)
+    model: str | None = Field(default=None, max_length=120)      # 비우면 지정한 기본 에이전트 모델(/v1/llm/roles/default_agent)
     prompt_id: str = Field(min_length=1, max_length=120)
     repeats: int = Field(default=3, ge=1, le=10)
-    judge: str | None = None
+    judge: str | None = None                                     # 비우면 판정 없음. "default" 는 지정한 메인 판정 모델
     policy_id: str | None = None
     # False: CI 가 이미 평가를 돌렸고 결과만 올린다. 실행기(k8s Job 등)를 부르지 않고 실행 레코드만 만든다(결과는 /result 로)
     execute: bool = True
+    source: SourceIn | None = None
 
 
 class RunResultIn(BaseModel):

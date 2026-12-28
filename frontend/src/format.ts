@@ -34,6 +34,7 @@ export interface Verdict {
 }
 
 export function verdict(r: DeltaRow): Verdict {
+  if (r.not_applicable) return { change: '—', note: '해당 없음', tone: 'neutral' }
   if (r.change === null) return { change: '—', note: '', tone: 'neutral' }
   const change = r.change_kind === 'pp' ? `${sign(r.change)}${r.change.toFixed(1)}%p` : `${sign(r.change)}${r.change.toFixed(1)}%`
   if (r.within_noise === null) return { change, note: '편차 미상', tone: 'neutral' }

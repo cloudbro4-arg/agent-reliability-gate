@@ -236,6 +236,11 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: arg-db-backup
+        {{- if and .Values.gateway.litellm.enabled .Values.gateway.litellm.database.enabled }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: arg-litellm
+        {{- end }}
       ports:
         - port: 5432
           protocol: TCP

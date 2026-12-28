@@ -802,3 +802,27 @@ def test_chart_version_bump_keeps_immutable_statefulset_fields(tmp_path):
     before = claims(CHART)
     assert set(before) == {"arg-postgres", "arg-prometheus"}
     assert claims(bumped) == before
+
+
+GATEWAY = ["--set", "gateway.litellm.enabled=true", "--set", "gateway.litellm.database.enabled=true",
+           "--set", "gateway.litellm.image.digest=sha256:" + "d" * 64, "--set", "gateway.litellm.ingress.enabled=true",
+           "--set", "gateway.litellm.ingress.host=gateway.example.com"]
+
+
+def test_gateway_database_needs_an_image_digest():
+    out = render(*DIGESTS, "--set", "networkPolicy.kubeApiCidr=10.9.9.9/32", "--set", "gateway.litellm.enabled=true",
+                 "--set", "gateway.litellm.database.enabled=true", "--set", "image.allowTag=true", "--set", "gateway.litellm.image.tag=main-stable")
+    assert out.returncode != 0 and "digest" in out.stderr
+
+
+def test_gateway_exposes_only_model_call_paths_and_keeps_the_master_key_in_the_api():
+    ds = docs(*GATEWAY)
+    ingress = next(d for d in ds if d["kind"] == "Ingress" and d["metadata"]["name"] == "arg-litellm")
+    paths = ingress["spec"]["rules"][0]["http"]["paths"]
+    assert {p["pathType"] for p in paths} == {"Exact"}
+    assert [p["path"] for p in paths] == ["/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+                                          "/v1/embeddings", "/v1/models"]
+    holders = {name for name, spec in pod_specs(ds) for c in spec["containers"]
+               for e in c.get("env", []) if (e.get("valueFrom") or {}).get("secretKeyRef", {}).get("key") == "master-key"}
+    assert holders == {"arg-api", "arg-litellm"}
+

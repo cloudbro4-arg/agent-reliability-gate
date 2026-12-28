@@ -83,7 +83,7 @@ def test_rescore_reparses_with_a_new_label_set_and_reports_dropped_and_not_evalu
 def test_rescore_rejects_accept_labels_outside_the_label_set_and_flags_changed_evidence(tmp_path):
     old = _cases(tmp_path, [_row(0, "other", evidence="old log")], name="old.jsonl")
     raw = _raw(tmp_path, old, [{"case_id": "c0", "text": "other"}])
-    with pytest.raises(ValueError, match="labels.json"):
+    with pytest.raises(ValueError, match="라벨 집합에 없다"):
         rescore.rescore(raw, _cases(tmp_path, [_row(0, "other", accept=["typo_label"])], name="bad.jsonl"))
     _, rep = rescore.rescore(raw, _cases(tmp_path, [_row(0, "other", evidence="new log")], name="ev.jsonl"))
     assert rep["evidence_changed_calls"] == 1

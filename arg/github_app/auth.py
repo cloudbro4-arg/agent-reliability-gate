@@ -73,6 +73,19 @@ class TokenProvider:
         self._cache[installation_id] = (d["token"], exp)
         return d["token"]
 
+    def scoped_token(self, installation_id: int, repo_id: int, permissions: dict) -> str:
+        """저장소 하나와 지정한 권한만 가진 토큰. 캐시하지 않는다."""
+        jwt = make_app_jwt(self.app_id, self.signer, self.clock())
+        payload = json.dumps({"repository_ids": [repo_id], "permissions": permissions}).encode("utf-8")
+        status, _, body = self.http("POST", f"{self.api}/app/installations/{installation_id}/access_tokens",
+                                    {"Authorization": f"Bearer {jwt}", "Accept": "application/vnd.github+json",
+                                     "Content-Type": "application/json"}, payload)
+        if status in (403, 422):
+            raise PermissionError(f"App 에 필요한 권한이 없다: {', '.join(sorted(permissions))}")
+        if status not in (200, 201):
+            raise PermissionError(f"설치 토큰을 받지 못했다(HTTP {status})")
+        return json.loads(body)["token"]
+
 
 def _parse_expiry(s: str | None, now: float) -> float:
     if not s:

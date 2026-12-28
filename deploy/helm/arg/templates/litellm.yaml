@@ -1,5 +1,9 @@
 {{- if .Values.gateway.litellm.enabled }}
 {{- $g := .Values.gateway.litellm }}
+{{- $db := $g.database.enabled }}
+{{- if and $db (not $g.image.digest) }}
+{{- fail "gateway.litellm.database.enabled 에는 gateway.litellm.image.digest 가 필요하다(관리 API 동작이 버전마다 다르다)" }}
+{{- end }}
 # 클러스터 안 모델 게이트웨이(LiteLLM 프록시). 기본 꺼짐. 여러 제공사(Upstage, OpenAI 등)의 모델을 한 OpenAI 호환 주소로 묶는다.
 # 제공사 API 키는 Secret(g.providerKeysSecret)에만 두고 ARG 는 보지 않는다. ARG 는 게이트웨이 접근 키(마스터 키) 하나만 쓴다(docs/model-gateway.md 3절).
 # 상태 없음(DB 없음): 모델은 아래 ConfigMap 의 model_list 로만 정한다. 가상 키·UI 로 바꾸는 기능은 DB 가 필요해 이 템플릿 범위 밖이다.
@@ -32,6 +36,9 @@ data:
     {{- end }}
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
+      {{- if $db }}
+      store_model_in_db: true
+      {{- end }}
     litellm_settings:
       drop_params: true
 ---
@@ -53,7 +60,7 @@ spec:
         app.kubernetes.io/name: arg-litellm
         {{- include "arg.labels" . | nindent 8 }}
       annotations:
-        checksum/config: {{ toYaml (dict "models" $g.models "providers" $g.providers) | sha256sum | trunc 16 }}
+        checksum/config: {{ toYaml (dict "models" $g.models "providers" $g.providers "database" $db) | sha256sum | trunc 16 }}
     spec:
       automountServiceAccountToken: false
       {{- include "arg.pullSecrets" . | nindent 6 }}
@@ -80,6 +87,31 @@ spec:
                 secretKeyRef:
                   name: {{ $g.masterKeySecret.name }}
                   key: {{ $g.masterKeySecret.key }}
+            {{- if $db }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $g.database.urlSecret.name }}, key: {{ $g.database.urlSecret.key }} }
+            - name: LITELLM_SALT_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ $g.saltKeySecret.name }}, key: {{ $g.saltKeySecret.key }} }
+            - name: STORE_MODEL_IN_DB
+              value: "True"
+            - name: DISABLE_ADMIN_UI
+              value: "True"
+            # 읽기 전용 루트에서 마이그레이션과 캐시를 쓰는 곳(docs/measurements/2026-12-28-litellm-gateway.md)
+            - name: LITELLM_NON_ROOT
+              value: "True"
+            - name: LITELLM_MIGRATION_DIR
+              value: /tmp/litellm-migrations
+            - name: LITELLM_UI_PATH
+              value: /tmp/litellm-ui
+            - name: LITELLM_ASSETS_PATH
+              value: /tmp/litellm-assets
+            - name: PRISMA_BINARY_CACHE_DIR
+              value: /tmp/prisma
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
+            {{- end }}
           envFrom:
             # 제공사 키(UPSTAGE_API_KEY, OPENAI_API_KEY 등)를 Secret 의 키 이름 그대로 환경 변수로 받는다. Secret 이 없어도 파드는 뜬다(optional).
             - secretRef:
@@ -88,7 +120,7 @@ spec:
           startupProbe:
             httpGet: { path: /health/liveliness, port: http }
             periodSeconds: 5
-            failureThreshold: 36
+            failureThreshold: {{ ternary 120 36 $db }}   # DB 를 쓰면 첫 시작에 마이그레이션이 수 분 걸린다
           readinessProbe:
             httpGet: { path: /health/readiness, port: http }
             periodSeconds: 10
@@ -150,10 +182,18 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.evalJob.namespace }}
+        {{- if and $g.ingress.enabled .Values.networkPolicy.ingressNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
+        {{- end }}
       ports:
         - port: 4000
           protocol: TCP
   egress:
+    {{- if $db }}
+    {{- include "arg.dbEgress" . | nindent 4 }}
+    {{- end }}
     - to:
         - namespaceSelector:
             matchLabels:
@@ -169,5 +209,80 @@ spec:
         {{- range .Values.networkPolicy.externalEgressPorts }}
         - { port: {{ . }}, protocol: TCP }
         {{- end }}
+{{- end }}
+{{- if $g.ingress.enabled }}
+---
+# 외부에서 부르는 주소. Exact 경로만 열어 /key, /team, /model, /spend, /ui, /config 같은 관리 경로는 연결 대상이 없어 404 다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: arg-litellm
+  labels:
+    {{- include "arg.labels" . | nindent 4 }}
+  {{- with $g.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $g.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if $g.ingress.tlsSecretName }}
+  tls:
+    - hosts:
+        - {{ required "gateway.litellm.ingress.host 가 필요하다" $g.ingress.host | quote }}
+      secretName: {{ $g.ingress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ required "gateway.litellm.ingress.host 가 필요하다" $g.ingress.host | quote }}
+      http:
+        paths:
+          {{- range list "/v1/chat/completions" "/v1/messages" "/v1/messages/count_tokens" "/v1/responses" "/v1/embeddings" "/v1/models" }}
+          - path: {{ . }}
+            pathType: Exact
+            backend: { service: { name: arg-litellm, port: { number: 4000 } } }
+          {{- end }}
+{{- end }}
+{{- if and $db $g.database.createInCluster .Values.localPostgres.enabled }}
+---
+# LiteLLM 전용 데이터베이스와 사용자를 만든다. 여러 번 실행해도 된다. 비밀번호는 환경 변수로만 받는다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: arg-litellm-db-{{ .Release.Revision }}
+  labels:
+    {{- include "arg.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 12
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: arg-migrate
+        {{- include "arg.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      {{- include "arg.pullSecrets" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create
+          image: {{ include "arg.image" (dict "img" .Values.image.api "root" .) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "arg.db.gateway_db"]
+          env:
+            - name: ARG_DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.localPostgres.dbSecret.name }}, key: {{ .Values.localPostgres.dbSecret.key }} }
+            - name: ARG_LITELLM_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ $g.database.urlSecret.name }}, key: {{ $g.database.passwordKey }} }
+          securityContext:
+            {{- include "arg.containerSecurity" . | nindent 12 }}
 {{- end }}
 {{- end }}

@@ -11,7 +11,7 @@ print(out.text)
 def classify_with_my_stack(log): ...
 ```
 
-- ARG 는 제공사 키를 보관하지 않는다. 키는 환경 변수로만 받는다(D-28). 호출은 사용자 코드가 자기 게이트웨이를 직접 부른다.
+- SDK 는 제공사 키를 보관하지 않는다. 키는 환경 변수로만 받는다(D-28). 호출은 사용자 코드가 자기 게이트웨이를 직접 부른다.
 - 기록은 로컬 JSONL(`ARG_SDK_RECORD_DIR`, 기본 `./.arg/records`)에 쌓는다. 기록이 실패해도 **사용자 호출은 예외 없이 정상 동작**하고 버린 건수만 센다.
 - 입력·출력은 저장 전에 비밀값을 가리고(`arg.github_app.logs.mask` 와 같은 함수), `ARG_SDK_STORE_IO=0` 이면 본문 없이 길이·지문만 남긴다.
 - 서버로의 업로드와 기간 비교 품질 평가는 이 패키지에 없다(계획 P9-1 중 아직 안 한 부분). 기록을 읽어 표본 데이터셋으로 바꾸는 것은 `arg calls sample`.
@@ -19,7 +19,7 @@ def classify_with_my_stack(log): ...
 from .client import Completion, complete, configure
 from .prompts import Prompt, prompt
 from .sink import Sink, get_sink
-from .integrations import litellm_success_callback, record_call
+from .integrations import litellm_success_callback, record_call, record_tool_call
 from .track import track
 
-__all__ = ["Completion", "Prompt", "Sink", "complete", "configure", "get_sink", "litellm_success_callback", "prompt", "record_call", "track"]
+__all__ = ["Completion", "Prompt", "Sink", "complete", "configure", "get_sink", "litellm_success_callback", "prompt", "record_call", "record_tool_call", "track"]

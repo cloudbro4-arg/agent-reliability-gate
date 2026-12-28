@@ -64,7 +64,7 @@ def test_accept_with_unregistered_label_is_rejected(tmp_path):
     p.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
     p.with_name("labels.json").write_text(json.dumps(labels.ALL), encoding="utf-8")
     raw = {"config": {"cases_file": str(p), "cases_digest": "x"}, "calls": []}
-    with pytest.raises(ValueError, match="labels.json"):
+    with pytest.raises(ValueError, match="라벨 집합에 없다"):
         rescore.rescore(raw, p)
 
 

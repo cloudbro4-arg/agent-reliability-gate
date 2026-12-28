@@ -1,6 +1,6 @@
 # SDK: 프롬프트 등록·호출 기록·PR 평가 진입점 (기록 모드)
 
-D-28 에 따라 **기록 모드만** 있다. ARG 는 호출을 중계하지 않고 제공사 키를 보관하지 않는다. `arg.sdk.complete` 는 사용자 환경 변수의 키로 사용자 게이트웨이(또는 제공사)를 **직접** 부르고 그 호출을 기록한다. ARG 서버가 꺼져 있어도 호출은 정상 동작한다(기록은 로컬 파일이라 서버와 무관하다).
+SDK 는 **기록 모드만** 있다(D-28). SDK 는 호출을 ARG 로 중계하지 않는다(게이트웨이를 켠 설치의 변경은 [결정 기록](decisions/2026-12-28-optional-gateway.md)). `arg.sdk.complete` 는 사용자 환경 변수의 키로 사용자 게이트웨이(또는 제공사)를 **직접** 부르고 그 호출을 기록한다. ARG 서버가 꺼져 있어도 호출은 정상 동작한다(기록은 로컬 파일이라 서버와 무관하다).
 
 ```python
 import arg.sdk as arg
@@ -54,3 +54,28 @@ arg run --ref head --entry myapp.classify:run --cases cases.jsonl --judge none -
 - HTTP·실행 명령 방식 연결부(6.1, D-3)는 없다(Python 진입점만).
 - 사용자 저장소용 워크플로 템플릿(`templates/workflows/arg-pr-eval-entry.yml`)은 예시이고 실제 저장소에서 돌려 보지 않았다.
 - 패키지 이름(D-16a)·PyPI 게시는 라이선스(#6) 확정 후라서 하지 않았다. 설치는 `pip install git+…`.
+
+## `arg run --entry` 함수에서 토큰·비용·도구 호출 보고
+다른 SDK 로 모델을 부르면 ARG 는 토큰을 알 수 없다. 함수 안에서 직접 보고한다.
+
+```python
+from arg.sdk import record_call, record_tool_call
+
+def run(text: str) -> str:
+    r = client.chat.completions.create(model="my-model", messages=[{"role": "user", "content": text}])
+    record_call(model="my-model", input_text=text, output_text=r.choices[0].message.content,
+                prompt_tokens=r.usage.prompt_tokens, completion_tokens=r.usage.completion_tokens)
+    record_tool_call("lookup_order")      # 도구를 쓰는 에이전트만. 인자는 keep_arguments=True 일 때만 저장
+    return r.choices[0].message.content
+```
+
+- 진입점 함수와 **같은 스레드**에서 호출한다. 함수 안에서 새 스레드를 만들어 거기서 호출하면 수집되지 않는다.
+- `cost` 를 주지 않아도 토큰이 있고 모델이 가격표에 있으면 추정한다(`cost_estimated`). 가격을 모르면 비용은 비어 있다(0원이 아니다).
+- 가격표를 더하려면 `ARG_PRICES_FILE` 에 파일의 절대 경로를 준다. 이 파일은 기본 가격표에 **합쳐지지 않고 대체한다.**
+
+```yaml
+# arg-prices.yaml
+models:
+  my-model: {input_per_1m: 1.0, output_per_1m: 2.0}   # 예시 값. 제공사 가격표의 실제 값으로 바꾼다
+```
+

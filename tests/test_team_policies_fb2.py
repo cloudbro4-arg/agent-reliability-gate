@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import shutil
 import copy
 import json
 import pathlib
@@ -485,7 +486,7 @@ def test_policy_step_never_falls_back_to_pr_head(tmp_path, event, base_has_polic
         (tmp_path / ".arg-base" / "policies" / "default.yaml").write_text("mode: enforce\n", encoding="utf-8")
     env_file = tmp_path / "github_env"
     env_file.write_text("", encoding="utf-8")
-    r = subprocess.run(["bash", "-c", _policy_step_run("arg.yml")], cwd=tmp_path, capture_output=True, text=True,
+    r = subprocess.run([shutil.which("bash") or "bash", "-c", _policy_step_run("arg.yml")], cwd=tmp_path, capture_output=True, text=True,
                        env={"PATH": os.environ["PATH"], "EVENT": event, "GITHUB_ENV": str(env_file)})
     assert (r.returncode == 0) is expect_ok, r.stderr
     written = env_file.read_text(encoding="utf-8")

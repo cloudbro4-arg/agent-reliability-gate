@@ -56,8 +56,10 @@ class Capture:
 def _env(monkeypatch, tmp_path, digest, **over):
     base = {"ARG_RUN_ID": "run-1", "ARG_PROJECT": "p1", "ARG_API_URL": "http://api.invalid", "ARG_API_TOKEN": "job-token-123456",
             "ARG_MODEL": "solar-mini4", "ARG_PROMPT_ID": "ci_full", "ARG_DATASET_URI": str(CASES), "ARG_DATASET_DIGEST": digest,
-            "ARG_OUT_DIR": str(tmp_path / "out")}
+            "ARG_OUT_DIR": str(tmp_path / "out"), "ARG_DATASET_ID": "ds-1", "ARG_LABELS_DIGEST": "from-api"}
     base.update(over)
+    # 라벨 집합은 API 에서 받는다(#511). 여기서는 CI 데이터셋의 라벨을 준 것으로 둔다
+    monkeypatch.setattr(je, "fetch_labels", lambda *a: a[-1].write_bytes((ROOT / "data" / "ci" / "labels.json").read_bytes()))
     for k, v in base.items():
         monkeypatch.setenv(k, v)
 

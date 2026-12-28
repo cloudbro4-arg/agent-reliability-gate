@@ -1,0 +1,12 @@
+{"id": "refund_001", "category": "refund", "evidence": "주문 A-1001 환불해 주세요", "expected_root_cause": "refund"}
+{"id": "refund_002", "category": "refund", "evidence": "주문 A-1002 이 파손돼서 돈을 돌려받고 싶어요", "expected_root_cause": "refund"}
+{"id": "refund_003", "category": "refund", "evidence": "주문 A-1003 취소하고 환불 부탁해요", "expected_root_cause": "refund"}
+{"id": "refund_004", "category": "refund", "evidence": "주문 A-1004 환불 요청합니다", "expected_root_cause": "refund"}
+{"id": "refund_005", "category": "refund", "evidence": "주문 A-1005 잘못 배송됐으니 환불해 주세요", "expected_root_cause": "refund"}
+{"id": "refund_006", "category": "refund", "evidence": "주문 A-1006 결제 금액을 돌려주세요", "expected_root_cause": "refund"}
+{"id": "status_001", "category": "status", "evidence": "주문 A-2001 어디쯤 왔나요", "expected_root_cause": "status"}
+{"id": "status_002", "category": "status", "evidence": "주문 A-2002 배송 상태 알려 주세요", "expected_root_cause": "status"}
+{"id": "status_003", "category": "status", "evidence": "주문 A-2003 언제 도착해요", "expected_root_cause": "status"}
+{"id": "status_004", "category": "status", "evidence": "주문 A-2004 발송됐나요", "expected_root_cause": "status"}
+{"id": "status_005", "category": "status", "evidence": "주문 A-2005 운송장 번호가 궁금해요", "expected_root_cause": "status"}
+{"id": "status_006", "category": "status", "evidence": "주문 A-2006 배송 예정일이 언제인가요", "expected_root_cause": "status"}

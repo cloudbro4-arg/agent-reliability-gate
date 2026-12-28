@@ -1,0 +1,12 @@
+{"id": "billing_001", "category": "billing", "evidence": "이번 달 요금이 두 번 청구됐어요", "expected_root_cause": "billing"}
+{"id": "billing_002", "category": "billing", "evidence": "영수증을 다시 받고 싶어요", "expected_root_cause": "billing"}
+{"id": "billing_003", "category": "billing", "evidence": "할인 쿠폰이 적용되지 않았어요", "expected_root_cause": "billing"}
+{"id": "billing_004", "category": "billing", "evidence": "환불은 언제 들어오나요", "expected_root_cause": "billing"}
+{"id": "technical_001", "category": "technical", "evidence": "앱이 시작하자마자 종료돼요", "expected_root_cause": "technical"}
+{"id": "technical_002", "category": "technical", "evidence": "파일 업로드에서 오류가 나요", "expected_root_cause": "technical"}
+{"id": "technical_003", "category": "technical", "evidence": "비밀번호 재설정 메일이 오지 않아요", "expected_root_cause": "technical"}
+{"id": "technical_004", "category": "technical", "evidence": "화면이 하얗게만 보여요", "expected_root_cause": "technical"}
+{"id": "other_001", "category": "other", "evidence": "영업 시간이 궁금해요", "expected_root_cause": "other"}
+{"id": "other_002", "category": "other", "evidence": "채용 일정을 알려 주세요", "expected_root_cause": "other"}
+{"id": "other_003", "category": "other", "evidence": "제휴 문의는 어디로 하나요", "expected_root_cause": "other"}
+{"id": "other_004", "category": "other", "evidence": "서비스 좋네요, 감사합니다", "expected_root_cause": "other"}

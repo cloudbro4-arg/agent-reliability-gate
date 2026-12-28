@@ -19,7 +19,7 @@ DENIED = "이 조직·팀을 관리할 권한이 없다"
 
 def post_run(api, slug, cost, tokens=1000, ts="2026-11-10T00:00:00Z", model="solar-mini4"):
     """Store one succeeded run with a known result summary in project `slug` (admin acts; usage only reads the summary)."""
-    ds = api.post(f"/v1/projects/{slug}/datasets", json={"name": "ci", "version": "1", "digest": "34eb73a8222d0f9f", "n_cases": 24},
+    ds = api.post(f"/v1/projects/{slug}/datasets", json={"name": "ci", "version": "1", "digest": "34eb73a8222d0f9f", "n_cases": 24, "labels": ["other"]},
                   headers=ADMIN)
     ds = ds.json() if ds.status_code == 201 else api.get(f"/v1/projects/{slug}/datasets", headers=ADMIN).json()[0]
     rid = api.post(f"/v1/projects/{slug}/runs", json={"dataset_id": ds["id"], "ref": "head", "model": model, "prompt_id": "x", "repeats": 3},

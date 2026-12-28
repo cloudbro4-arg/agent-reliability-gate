@@ -5,6 +5,7 @@ import asyncio, concurrent.futures as cf, json, os, pathlib, threading, time
 
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 from . import common as ac  # noqa: E402
+from . import dataset_file as _df  # noqa: E402
 from . import versions as _ver  # noqa: E402
 
 # 판정 기준의 출처는 공개 템플릿 arg/prompts/templates/judge_evidence.txt 다(docs/prompts.md). 기본 렌더는 예전 하드코딩 문자열과 바이트 단위로 같다(tests/test_prompts.py).
@@ -117,12 +118,22 @@ def load_cases(path, limit=0):
     return rows[:limit] if limit else rows
 
 
-def load_labels(cases_path):
-    """케이스 파일과 같은 폴더의 labels.json (없으면 ARG_DATA_DIR)."""
-    p = pathlib.Path(cases_path).with_name("labels.json")
-    if not p.exists():
-        p = ac.data_dir() / "labels.json"
-    return json.loads(p.read_text(encoding="utf-8"))
+def load_labels(cases_path, labels_path=None):
+    """명시한 파일, 없으면 케이스 파일 옆의 labels.json. 다른 데이터셋의 라벨로 대신하지 않는다(#511)."""
+    p = pathlib.Path(labels_path) if labels_path else pathlib.Path(cases_path).with_name("labels.json")
+    if not p.is_file():
+        raise CasesError(f"라벨 집합이 없다. {p} 를 만들거나 `--labels` 로 지정한다")
+    try:
+        return _df.check_labels(json.loads(p.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as e:
+        raise CasesError(f"{p}: {e}") from None
+
+
+def check_answers(cases, labels):
+    try:
+        _df.check_answers(cases, labels)
+    except _df.DatasetFileError as e:
+        raise CasesError(str(e)) from None
 
 
 prompt_digest = _ver.prompt_digest      # 같은 함수(arg/versions.py). 예전 import 경로 호환
@@ -168,14 +179,14 @@ def run(model, prompt, cases_path, repeats=3, workers=4, judge="solar-pro4", max
         limit=0, run_id="local", ref="local", prompts_dir=None, log=print, tags=None, guard=None,
         cross_judge=None, cross_labels=None, t1_rules=None, cross_recheck=False,
         max_input_chars=ac.DEFAULT_MAX_INPUT_CHARS, prompt_res=None, judge_set=None, prompt_text=None,
-        prompt_ref=None, prompt_source=None, agent_fn=None, review=None):
+        prompt_ref=None, prompt_source=None, agent_fn=None, review=None, labels_path=None):
     from deepeval import evaluate
     from deepeval.evaluate.configs import AsyncConfig, CacheConfig, DisplayConfig, ErrorConfig
     from deepeval.metrics import BaseMetric, GEval
     from deepeval.models import DeepEvalBaseLLM
     from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 
-    labels = load_labels(cases_path)
+    labels = load_labels(cases_path, labels_path)
     from . import t1_rules as t1
     t1_on = t1.parse(t1_rules)   # 결정적 1차 규칙(모델 호출 생략). 기본 꺼짐: 정답이 있는 평가에서 모델 점수가 오염되지 않게
 
@@ -221,9 +232,7 @@ def run(model, prompt, cases_path, repeats=3, workers=4, judge="solar-pro4", max
             return self.model
 
     cases = load_cases(cases_path, limit)
-    bad = [(c["id"], x) for c in cases for x in (c.get("accept") or []) if x not in labels]
-    if bad:
-        raise ValueError(f"accept 의 라벨이 labels.json 에 없다(오타이거나 라벨 집합을 먼저 고칠 것): {bad[:5]}")
+    check_answers(cases, labels)      # 모델을 부르기 전에 확인한다
     # 분류 프롬프트: 호출부(arg run)가 해석해 넘겼으면 그것(내장 템플릿 + 사용자 덮어쓰기), 아니면 예전처럼 파일.
     tmpl = prompt_text if prompt_text is not None else load_prompt(prompt, prompts_dir)
     from . import prompts as _prompts

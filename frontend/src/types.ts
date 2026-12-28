@@ -63,6 +63,7 @@ export interface DeltaRow {
   head: number | null
   change: number | null
   change_kind: 'pp' | 'pct' | 'abs'
+  not_applicable?: boolean
   within_noise: boolean | null
 }
 
