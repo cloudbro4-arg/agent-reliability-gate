@@ -1,5 +1,8 @@
 // API 모드 화면: 프로젝트 선택 → 비교 목록·결정(release decision) 배지 → 데이터셋·정책 승인 → 실행 상태 → 사람 검토 큐.
 // 지표 표와 케이스 표는 정적 데모 화면(App.tsx)의 컴포넌트를 그대로 쓴다.
+import { DatasetsScreen } from './DatasetsScreen'
+import { ProjectSetup } from './ProjectSetup'
+import { PromptsScreen } from './PromptsScreen'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, getToken, setToken, authMe, authLogout, type ComparisonRow, type DatasetRow, type Decision, type DecisionRow, type PolicyRow, type Project, type QueueRow, type QueueItemRow, type RunRow, type ScoreConfigRow, type PanelCatalog, type PanelData } from './api'
 import { CasesTable, MetricsTable } from './App'
@@ -138,7 +141,7 @@ export function TokenHelp() {
 }
 
 // ARG 소개 + 흐름 그림(#102). 로그인 화면과 빈 상태에서 공통으로 쓴다.
-// 핵심 오해 해소: 웹은 "리뷰·승인 콘솔"이지 프로젝트/실행을 만들거나 GitHub 레포를 연결하는 곳이 아니다.
+// 처음 온 사람에게 작업 순서와 데이터가 들어오는 방법을 알려 준다.
 // 데이터는 CI(GitHub Actions)가 평가를 돌려 API 로 업로드하면 들어온다.
 const FLOW_STEPS: [string, string][] = [
   ['CI 평가', 'base·head 평가'],
@@ -153,7 +156,7 @@ export function OnboardingGuide() {
       <h2 id="about-arg-h">ARG 란?</h2>
       <p className="lead">AI 모델·프롬프트 변경이 품질 회귀 없을 때만 릴리스되도록 막는 게이트입니다.</p>
       <FlowDiagram />
-      <Callout title="리뷰·승인 콘솔">결과를 읽고 승인하는 화면입니다. 프로젝트·실행은 여기서 만들지 않습니다.</Callout>
+      <Callout title="처음 순서">데이터셋 올리기 → 승인 → 정책 → 실행 → 비교 → 결정. CI 결과는 API 로 올립니다.</Callout>
     </section>
   )
 }
@@ -208,14 +211,15 @@ export function DataIntakeHelp() {
   )
 }
 
-// 프로젝트가 하나도 없을 때의 안내(#20, #102). 이 화면은 리뷰·승인 콘솔이라 프로젝트를 만들지 않는다는 점과 데이터가 들어오는 방법을 알려 준다.
-export function NoProjectsHelp({ role }: { role?: string }) {
+// 프로젝트가 하나도 없을 때의 안내(#20, #102, #505). 플랫폼 관리자에게는 만들기 폼을 보여 준다.
+export function NoProjectsHelp({ canCreate, onCreated }: { canCreate?: boolean; onCreated?: (slug: string) => void }) {
   return (
     <>
       <OnboardingGuide />
+      {canCreate && onCreated && <ProjectSetup onCreated={onCreated} />}
       <section className="help" aria-labelledby="no-projects-h">
         <h2 id="no-projects-h">접근할 수 있는 프로젝트가 없습니다</h2>
-        <p className="lead">리뷰·승인 콘솔이라 프로젝트는 여기서 만들지 않습니다.<br />처음 설치 직후라면 비어 있는 게 정상입니다.</p>
+        <p className="lead">{canCreate ? '위에서 첫 프로젝트를 만듭니다.' : '플랫폼 관리자에게 프로젝트 생성이나 멤버 추가를 요청합니다.'}<br />처음 설치 직후라면 비어 있는 게 정상입니다.</p>
         <div className="info-cards">
           <div className="info-card">
             <h3 className="info-card-title">① 프로젝트 만들기</h3>
@@ -238,7 +242,6 @@ export function NoProjectsHelp({ role }: { role?: string }) {
             </ul>
           </div>
         </div>
-        {role === 'viewer' && <p className="note">현재 토큰은 읽기 전용(viewer)입니다.</p>}
       </section>
       <DataIntakeHelp />
     </>
@@ -656,6 +659,33 @@ function coerce(cfg: ScoreConfigRow, value: string): unknown {
 
 // 앱 도메인 지표 요약(#15): 최근 실행 상태, release 결정 추이, 자주 위반된 규칙. 인프라 시계열(CPU·지연 등)은 다루지 않는다.
 // 데이터는 기존 실행 목록과 읽기 전용 결정 목록 API 에서만 읽는다(최근 100건 기준).
+const SETUP: [keyof SetupState, string, Tab][] = [
+  ['dataset', '데이터셋 올리기', 'datasets'], ['datasetOk', '데이터셋 승인', 'datasets'], ['policy', '정책 만들기', 'policies'],
+  ['policyOk', '정책 기준값 승인', 'policies'], ['runs', '실행 2회(base·head)', 'runs'], ['comparison', '비교 만들기', 'comparisons'], ['decision', '결정', 'comparisons'],
+]
+type SetupState = Record<'dataset' | 'datasetOk' | 'policy' | 'policyOk' | 'runs' | 'comparison' | 'decision', boolean>
+
+/** 첫 결정까지의 단계(#505). 모두 끝나면 보이지 않는다. 다음 단계 하나만 버튼으로 강조한다. */
+export function SetupSteps({ slug, onGo }: { slug: string; onGo: (tab: Tab) => void }) {
+  const state = useAsync<SetupState>(async () => {
+    const [ds, po, rs, cs, de] = await Promise.all([api.datasets(slug), api.policies(slug), api.runs(slug), api.comparisons(slug), api.projectDecisions(slug, 1)])
+    return {
+      dataset: ds.length > 0, datasetOk: ds.some((d) => d.approved_valid ?? d.approved), policy: po.length > 0, policyOk: po.some((p) => p.thresholds_approved),
+      runs: rs.filter((r) => r.status === 'succeeded').length >= 2, comparison: cs.length > 0, decision: de.length > 0,
+    }
+  }, [slug])
+  const s = state.data
+  if (!s || SETUP.every(([k]) => s[k])) return null
+  const next = SETUP.find(([k]) => !s[k])!
+  return (
+    <Panel title="첫 결정까지" id="setup-steps" aside={<button onClick={() => onGo(next[2])}>{next[1]}</button>}>
+      <ol className="check-list">
+        {SETUP.map(([k, label]) => <li key={k}>{s[k] ? '완료' : k === next[0] ? '다음' : '대기'} · {label}</li>)}
+      </ol>
+    </Panel>
+  )
+}
+
 export function Dashboard({ slug }: { slug: string }) {
   const runs = useAsync<RunRow[]>(() => api.runs(slug), [slug])
   const decisions = useAsync<DecisionRow[]>(() => api.projectDecisions(slug, 100), [slug])
@@ -831,12 +861,12 @@ function Sparklines({ series, unit }: { series: PanelData['series']; unit: strin
   )
 }
 
-type Tab = 'dashboard' | 'comparisons' | 'runs' | 'policies' | 'approvals' | 'review' | 'observability' | 'usage' | 'keys' | 'audit' | 'llm' | 'notifications'
-const NAV_ITEMS: [Tab, string][] = [['dashboard', '대시보드'], ['comparisons', '비교·결정'], ['runs', '실행'], ['policies', '정책'], ['approvals', '승인'], ['review', '사람 검토'], ['observability', '관측'], ['usage', '사용량'], ['keys', 'API 키']]
+type Tab = 'dashboard' | 'datasets' | 'prompts' | 'comparisons' | 'runs' | 'policies' | 'approvals' | 'review' | 'observability' | 'usage' | 'keys' | 'audit' | 'llm' | 'notifications'
+const NAV_ITEMS: [Tab, string][] = [['dashboard', '대시보드'], ['comparisons', '비교·결정'], ['runs', '실행'], ['datasets', '데이터셋'], ['prompts', '프롬프트'], ['policies', '정책'], ['approvals', '승인'], ['review', '사람 검토'], ['observability', '관측'], ['usage', '사용량'], ['keys', 'API 키']]
 const AUDIT_ITEM: [Tab, string] = ['audit', '감사 기록']     // approver 이상만(API 도 approver 이상만 허용)
 const LLM_ITEM: [Tab, string] = ['llm', '모델 설정']        // 플랫폼 관리자만(프로젝트 역할과 무관)
 const NOTIFY_ITEM: [Tab, string] = ['notifications', '알림']     // 플랫폼 관리자만(API 도 플랫폼 관리자만 허용)
-const TAB_TITLE: Record<Tab, string> = { dashboard: '대시보드', comparisons: '비교·결정', runs: '실행', policies: '정책', approvals: '승인', review: '사람 검토', observability: '관측', usage: '사용량', keys: 'API 키', audit: '감사 기록', llm: '모델 설정', notifications: '알림' }
+const TAB_TITLE: Record<Tab, string> = { dashboard: '대시보드', datasets: '데이터셋', prompts: '프롬프트', comparisons: '비교·결정', runs: '실행', policies: '정책', approvals: '승인', review: '사람 검토', observability: '관측', usage: '사용량', keys: 'API 키', audit: '감사 기록', llm: '모델 설정', notifications: '알림' }
 
 export default function ApiApp() {
   // 인증 상태: 토큰(CI용)이 있으면 즉시 'in', 없으면 세션 쿠키를 확인한다.
@@ -853,15 +883,21 @@ export default function ApiApp() {
   const admin = useAsync<boolean>(() => (authed ? api.llmKinds().then((k) => Array.isArray(k), () => false) : Promise.resolve(false)), [auth])
   const isAdmin = authed && admin.data === true
   const projects = useAsync<Project[]>(() => (authed ? api.projects() : Promise.resolve([])), [auth])
-  const [slug, setSlug] = useState('')
-  const [tab, setTab] = useState<Tab>('comparisons')   // 기본 탭은 기존 동작 유지(비교·결정)
+  // 다른 곳(PR 코멘트 등)에서 온 링크가 프로젝트와 탭을 지정할 수 있다. 알려진 탭 이름만 받는다
+  const [slug, setSlug] = useState(() => new URLSearchParams(window.location.search).get('project') ?? '')
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    return t && t in TAB_TITLE ? (t as Tab) : 'comparisons'
+  })
   const [cmpId, setCmpId] = useState('')
   const proj = useAsync<Project | null>(() => (slug ? api.project(slug) : Promise.resolve(null)), [slug])
   const cmps = useAsync<ComparisonRow[]>(() => (slug ? api.comparisons(slug) : Promise.resolve([])), [slug])
   const role = proj.data?.my_role ?? 'viewer'
   const platformAdmin = proj.data?.role_source === 'platform'
 
-  useEffect(() => { if (!slug && projects.data?.[0]) setSlug(projects.data[0].slug) }, [projects.data, slug])
+  useEffect(() => {
+    if (projects.data?.[0] && !projects.data.some((p) => p.slug === slug)) setSlug(projects.data[0].slug)
+  }, [projects.data, slug])
   // 감사 탭을 연 채로 권한이 낮은 프로젝트로 바꾸면 빈 화면이 되지 않게 기본 화면으로
   useEffect(() => { if (tab === 'audit' && proj.data && !(role === 'approver' || role === 'admin')) setTab('comparisons') }, [tab, role, proj.data])
   // 관리자 화면을 연 채로 다른 계정으로 다시 로그인한 경우도 같다
@@ -904,10 +940,12 @@ export default function ApiApp() {
       </aside>
 
       <div className="content">
-        {!slug && <PageHeader eyebrow="ARG" title="ARG · Agent Reliability Gate" desc="결과를 읽고 승인하는 리뷰·승인 콘솔" />}
+        {!slug && <PageHeader eyebrow="ARG" title="ARG · Agent Reliability Gate" desc="AI 모델·프롬프트 변경의 품질을 비교하고 승인합니다" />}
         <main id="main" tabIndex={-1}>
           <Err msg={projects.error || proj.error} />
-          {projects.data?.length === 0 && !projects.error && <NoProjectsHelp />}
+          {projects.data?.length === 0 && !projects.error && (
+            <NoProjectsHelp canCreate={isAdmin} onCreated={(s) => { setSlug(s); setTab('dashboard'); projects.reload() }} />
+          )}
           {projects.data?.length === 0 && !projects.error && (
             // 프로젝트가 없어도 CI/머신용 API 키는 발급·관리할 수 있다(계정 수준 기능).
             <details className="keys-standalone">
@@ -923,7 +961,9 @@ export default function ApiApp() {
           )}
           {slug && (
             <section aria-label={TAB_TITLE[tab]}>
-              {tab === 'dashboard' && <Dashboard slug={slug} />}
+              {tab === 'dashboard' && <><SetupSteps slug={slug} onGo={(t) => setTab(t)} /><Dashboard slug={slug} /></>}
+              {tab === 'datasets' && <DatasetsScreen slug={slug} role={role} />}
+              {tab === 'prompts' && <PromptsScreen slug={slug} role={role} />}
               {tab === 'comparisons' && <Comparisons slug={slug} role={role} cmps={cmps} cmpId={cmpId} setCmpId={setCmpId} />}
               {tab === 'runs' && <Runs slug={slug} role={role} onChange={cmps.reload} />}
               {tab === 'policies' && <PolicyScreen slug={slug} role={role} />}

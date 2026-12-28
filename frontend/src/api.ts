@@ -7,7 +7,12 @@ export type Decision = 'pass' | 'warn' | 'fail' | 'not_ready'
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
 
 export interface Project { id: string; slug: string; name: string; my_role?: string; role_source?: string }
-export interface DatasetRow { id: string; name: string; version: string; digest: string; n_cases: number; approved: boolean; approved_by: string | null }
+export interface DatasetRow {
+  id: string; name: string; version: string; digest: string; n_cases: number; approved: boolean; approved_by: string | null
+  approved_valid?: boolean; labels?: string[] | null; eval_profile?: string | null
+}
+export interface DatasetImport { name: string; version: string; cases_jsonl: string; labels: string[]; eval_profile: 'classification' | 'ci_failure' }
+export interface PromptRow { id: string; name: string; version: number; body: string }
 export interface PolicyRow {
   spec?: unknown; id: string; name: string; version: string; thresholds_approved: boolean; thresholds_approved_by: string | null }
 export interface RunRow {
@@ -197,6 +202,11 @@ const p = (slug: string) => `/projects/${encodeURIComponent(slug)}`
 export const api = {
   projects: () => call<Project[]>('GET', '/projects'),
   project: (s: string) => call<Project>('GET', p(s)),
+  createProject: (slug: string, name: string) => call<Project>('POST', '/projects', { slug, name }),
+  importDataset: (s: string, body: DatasetImport) => call<DatasetRow>('POST', `${p(s)}/datasets/import`, body),
+  setDatasetLabels: (s: string, id: string, labels: string[]) => call<DatasetRow>('POST', `${p(s)}/datasets/${id}/labels`, { labels }),
+  prompts: (s: string) => call<PromptRow[]>('GET', `${p(s)}/prompts`),
+  createPrompt: (s: string, name: string, body: string) => call<PromptRow>('POST', `${p(s)}/prompts`, { name, body }),
   datasets: (s: string) => call<DatasetRow[]>('GET', `${p(s)}/datasets`),
   approveDataset: (s: string, id: string, evidence: string) => call<DatasetRow>('POST', `${p(s)}/datasets/${id}/approve`, { evidence }),
   policies: (s: string) => call<PolicyRow[]>('GET', `${p(s)}/policies`),

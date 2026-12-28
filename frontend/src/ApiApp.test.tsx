@@ -188,15 +188,16 @@ describe('빈 상태 안내(#20)', () => {
     render(<ApiApp />)
     expect(await screen.findByRole('heading', { name: 'ARG 란?' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /데이터 흐름/ })).toBeInTheDocument()
-    expect(screen.getByText(/리뷰·승인 콘솔/)).toBeInTheDocument()                     // 웹에서 프로젝트를 만들지 않는다는 오해 해소
+    expect(screen.getByText(/처음 순서/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '로그인' })).toBeInTheDocument()         // 안내가 로그인 폼을 가리지 않는다
   })
 
-  it('프로젝트가 하나도 없으면 만드는 방법을 알려 주고 이 화면이 콘솔임을 밝힌다', async () => {
+  it('프로젝트가 하나도 없으면 관리자가 아니면 만드는 방법을 알려 준다', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/v1/projects') ? [] : url.endsWith('/v1/keys') ? [] : {}) })))
     render(<ApiApp />)
     await waitFor(() => expect(screen.getByRole('heading', { name: '접근할 수 있는 프로젝트가 없습니다' })).toBeInTheDocument())
-    expect(screen.getAllByText(/리뷰·승인 콘솔/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/플랫폼 관리자에게 프로젝트 생성/)).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: '프로젝트 만들기' })).toBeNull()
     expect(screen.getAllByText(/POST \/v1\/projects/).length).toBeGreaterThan(0)
   })
 
@@ -315,7 +316,7 @@ describe('접근성·내비게이션(#31 첫 조각, #123 사이드바)', () => 
     const navNode = await navEl()
     await waitFor(() => expect(document.querySelector('.role-chip')?.textContent).toBe('approver'))      // 역할을 받은 뒤에
     const items = await within(navNode).findAllByRole('button')
-    expect(items.map((t) => t.textContent)).toEqual(['대시보드', '비교·결정', '실행', '정책', '승인', '사람 검토', '관측', '사용량', 'API 키', '감사 기록'])
+    expect(items.map((t) => t.textContent)).toEqual(['대시보드', '비교·결정', '실행', '데이터셋', '프롬프트', '정책', '승인', '사람 검토', '관측', '사용량', 'API 키', '감사 기록'])
     const current = items.find((t) => t.getAttribute('aria-current') === 'page')!
     expect(current).toHaveTextContent('비교·결정')                                 // 기본 화면은 기존 동작 그대로
     expect(navNode).toHaveAttribute('aria-label', '화면 구역')
