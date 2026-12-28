@@ -32,10 +32,10 @@ GHCR 패키지가 비공개인 동안에는 운영자 로컬 토큰에 `read:pac
 ```sh
 gh workflow run verify-images.yml -f api=<digest> -f eval=<digest> -f web=<digest> [-f pg_client=<digest>] [-f export=true]
 ```
-서명자를 `https://github.com/cloudbro4-arg/agent-reliability-gate/.github/workflows/publish-images.yml@refs/heads/main`(OIDC 발급자 `https://token.actions.githubusercontent.com`)로 제한하고, 서명과 SPDX attestation을 모두 확인한다. `read:packages` 권한이 있는 머신에서는 같은 명령을 직접 실행할 수 있다.
+서명자를 이 저장소의 `publish-images.yml` 이 `main` 또는 `vX.Y.Z` 태그에서 서명한 것(OIDC 발급자 `https://token.actions.githubusercontent.com`)으로 제한하고(#510), 서명과 SPDX attestation을 모두 확인한다. `read:packages` 권한이 있는 머신에서는 같은 명령을 직접 실행할 수 있다.
 ```sh
 cosign verify ghcr.io/cloudbro4-arg/arg-api@<digest> \
-  --certificate-identity https://github.com/cloudbro4-arg/agent-reliability-gate/.github/workflows/publish-images.yml@refs/heads/main \
+  --certificate-identity-regexp '^https://github\.com/cloudbro4-arg/agent-reliability-gate/\.github/workflows/publish-images\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 2026-12-10: run 48563312681(앱 이미지 3개), run 48563548424(4개 + export) 모두 성공했다.

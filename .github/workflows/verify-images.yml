@@ -1,5 +1,5 @@
 # Verify cosign keyless signatures and SBOM attestations of published images by digest (#354).
-# Manual only. Read-only: it pulls signatures from GHCR and checks the signer is this repo's publish workflow on main.
+# Manual only. Read-only: it pulls signatures from GHCR and checks the signer is this repo's publish workflow on main or on a vX.Y.Z tag.
 name: verify-images
 on:
   workflow_dispatch:
@@ -26,14 +26,15 @@ jobs:
           WEB: ${{ inputs.web }}
           PGC: ${{ inputs.pg_client }}
         run: |
-          ident="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/publish-images.yml@refs/heads/main"
+          # 게시 워크플로가 서명하는 ref 는 main 또는 버전 태그다(#510). ^ 와 $ 를 빼면 다른 저장소·다른 태그가 통과한다.
+          ident_re="^https://github\.com/${GITHUB_REPOSITORY//./\\.}/\.github/workflows/publish-images\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$"
           refs=("ghcr.io/cloudbro4-arg/arg-api@${API}" "ghcr.io/cloudbro4-arg/arg-eval-runner@${EVAL}" "ghcr.io/cloudbro4-arg/arg-web@${WEB}")
           [[ -n "$PGC" ]] && refs+=("ghcr.io/cloudbro4-arg/arg-pg-client@${PGC}")
           printf "%s\n" "${refs[@]}" > verified-refs.txt
           for ref in "${refs[@]}"; do
             [[ "${ref##*@}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a digest: $ref"; exit 1; }
-            cosign verify "$ref" --certificate-identity "$ident" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
-            cosign verify-attestation "$ref" --type spdxjson --certificate-identity "$ident" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            cosign verify "$ref" --certificate-identity-regexp "$ident_re" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            cosign verify-attestation "$ref" --type spdxjson --certificate-identity-regexp "$ident_re" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
             echo "verified signature + SBOM attestation: $ref"
           done
       # Only images whose signature was verified above are exported, by digest (the archive keeps the RepoDigest).
