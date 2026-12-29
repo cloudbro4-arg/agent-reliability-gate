@@ -138,5 +138,5 @@ sudo HOST=<도메인> GATEWAY_HOST=gateway.<도메인> ENABLE_GATEWAY=1 scripts/
 **한계**
 - 예산은 절대 상한이 아니다([측정](measurements/2026-12-28-litellm-gateway.md)). 단가가 없는 모델은 지출이 0 으로 남으므로 예산이 걸린 키에는 허용하지 않는다.
 - 80%·초과 알림은 API 서버가 5분마다 확인해 '알림' 채널로 보낸다.
-- 확인 범위: 로컬 도커의 LiteLLM 과 가짜 제공사로 모델 반영, 키 발급·폐기, 예산 거절, 사용량 표시를 확인했다. 실제 클러스터의 Ingress 경로 제한과 NetworkPolicy, 실제 제공사 호출은 확인하지 않았다.
+- 확인 범위: 로컬 도커의 LiteLLM 과 가짜 제공사로 모델 반영, 키 발급·폐기, 예산 거절, 사용량 표시를 확인했다. 2026-12-29 에 AWS EC2(K3s, NetworkPolicy 켬)에서 외부 TLS 주소로 실제 Upstage 호출, 예산 초과 거절, 관리 경로 404 를 확인했다.
 
