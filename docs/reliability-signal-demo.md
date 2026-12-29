@@ -37,7 +37,7 @@ cd -; arg sarif-compare /tmp/good.sarif /tmp/bad.sarif; echo "ARG exit=$?"      
 head -c 600 /tmp/good.sarif > /tmp/trunc.sarif
 arg sarif-compare /tmp/good.sarif /tmp/trunc.sarif; echo "ARG exit=$?"          # 보고서를 읽을 수 없다 / 2
 ```
-네트워크 없이 같은 모양을 확인하려면 저장소 fixture 를 쓴다: `arg sarif-compare tests/fixtures/sarif/semgrep_base.json tests/fixtures/sarif/semgrep_head_bad_config.json`(`not_ready`). 테스트: `tests/test_sarif.py::test_error_notification_with_successful_flag_is_not_ready`.
+
 
 ## 한계
 - 사례 1건(Semgrep, 규칙 로드 실패)이다. CodeQL 등 다른 도구의 실패 모양은 확인하지 않았다.

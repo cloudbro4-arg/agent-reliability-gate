@@ -24,7 +24,7 @@
 git clone https://github.com/cloudbro4-arg/agent-reliability-gate.git && cd agent-reliability-gate
 python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate. Ubuntu 는 먼저 sudo apt install python3-venv
 pip install .
-arg compare tests/fixtures/base.json tests/fixtures/head.json --out-dir out --name cmp
+arg compare examples/quickstart/base.json examples/quickstart/head.json --out-dir out --name cmp
 arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률이 16.7%p 떨어져 FAIL(종료 코드 1)
 ```
 
@@ -47,10 +47,10 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 | 영역 | 상태 | 근거 / 한계 |
 |---|---|---|
 | ARG DB (PostgreSQL, Alembic, 테이블 20개) | Preview | 실제 PostgreSQL 18과 17.11(Zadara와 같은 버전)에서 up/down 왕복, 모델↔마이그레이션 차이 없음 확인 |
-| ARG API (RBAC, 승인, 실행, 비교, 결정, override, 감사, 사람 검토 큐) | Preview | pytest: CI(PostgreSQL 17 서비스 포함) 1353 passed · 0 skipped(2026-11-16, main `21cdc45`). DB 없이 로컬에서 돌리면 PostgreSQL 시험 162건이 `ARG_TEST_DATABASE_URL` 없음으로 건너뛰어 1191 passed · 162 skipped 가 된다(#179), `scripts/e2e.py` 38/38(Zadara 운영 공개 URL, 2026-12-10, main `98aec25`) |
-| 정책 게이트 `arg gate` (pass/warn/fail/not_ready) | Preview | `tests/test_policy.py`. `policies/default.yaml` 은 데이터셋 지문·임계값이 승인됨(2026-11-15). 지표별 규칙은 [docs/metrics-decision-map.md](docs/metrics-decision-map.md) |
-| A 갈래 보조 CLI: `arg gen`(생성형 평가), `arg matrix`(여러 실행 비교), `arg usage`(토큰·비용 합산), `arg rescore`, `arg split`, `arg prompt` | Preview | 단위 시험. 생성형 평가의 적용 범위는 [docs/generated-eval.md](docs/generated-eval.md) |
-| B 갈래 PR 점검: `arg pr-check`, `arg scan`/`scan-compare`(Trivy), `arg zap-diff`, `arg web-check`/`web-probe` | Preview | 단위 시험과 이 저장소 PR 에 대한 실행. 알려진 패턴만 본다: [docs/pr-checklist.md](docs/pr-checklist.md), [docs/vuln-scan.md](docs/vuln-scan.md), [docs/web-check.md](docs/web-check.md) |
+| ARG API (RBAC, 승인, 실행, 비교, 결정, override, 감사, 사람 검토 큐) | Preview | `scripts/e2e.py` 38/38(Zadara 운영 공개 URL, 2026-12-10, main `98aec25`) |
+| 정책 게이트 `arg gate` (pass/warn/fail/not_ready) | Preview | `policies/default.yaml` 은 데이터셋 지문·임계값이 승인됨(2026-11-15). 지표별 규칙은 [docs/metrics-decision-map.md](docs/metrics-decision-map.md) |
+| A 갈래 보조 CLI: `arg gen`(생성형 평가), `arg matrix`(여러 실행 비교), `arg usage`(토큰·비용 합산), `arg rescore`, `arg split`, `arg prompt` | Preview | 생성형 평가의 적용 범위는 [docs/generated-eval.md](docs/generated-eval.md) |
+| B 갈래 PR 점검: `arg pr-check`, `arg scan`/`scan-compare`(Trivy), `arg zap-diff`, `arg web-check`/`web-probe` | Preview | 이 저장소 PR 에 대한 실행. 알려진 패턴만 본다: [docs/pr-checklist.md](docs/pr-checklist.md), [docs/vuln-scan.md](docs/vuln-scan.md), [docs/web-check.md](docs/web-check.md) |
 | 평가 실행: Kubernetes Job | Validated(단일 노드) | 로컬 k3d + Zadara 단일 노드 K3s 에서 API 가 RBAC(arg-api-eval-jobs Role)로 평가 Job 을 실제 생성·스케줄·실행함을 확인. 멀티 노드·HA 미검증 |
 | 평가 실행: 로컬 프로세스 | 시험·개발 보조 | 계획서는 Kubernetes Job만 배포 경로로 둔다. LocalExecutor는 시험용이며 기본 실행기는 `noop` |
 | ARG Web (React + Vite PWA, API 모드) | Preview | vitest 66개(2026-11-16 실측), 실제 API에 연결해 브라우저에서 수동 확인. 설치 가능성은 재측정하지 않음 |
@@ -82,7 +82,6 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 | `deploy/helm/arg/` | Helm 차트 (Preview: 로컬 k3d 단일 노드에서 설치·E2E 확인, 대상 환경 미검증) |
 | `deploy/db/`, `deploy/monitoring/` | DB 백업·복구 확인 스크립트, scrape/OTLP 예시 |
 | `scripts/` | `try_it.py`(한 줄 체험), `e2e.py`(실행 중인 API에 대한 38단계 E2E), `make_dev_tokens.py`(개발용 토큰) |
-| `tests/` | pytest (`tests/api`, `tests/db`, Helm 차트, import 경계 등) |
 | `docs/` | 접속 가이드, GHCR 가이드, [인프라 설계](docs/infra-design.md), [런북](docs/runbook.md), [외부 DB 연결](docs/external-db.md), [모니터링·OTLP 연동](docs/monitoring.md), [지표→결정 매핑](docs/metrics-decision-map.md), [모델 게이트웨이](docs/model-gateway.md), [라이선스 노트](docs/license-notes.md) |
 | `.github/workflows/` | `arg.yml`(고정 fixture 비교·`arg gate` 보고), `publish-images.yml`(태그·수동 실행에서만 GHCR 게시) |
 
@@ -110,7 +109,6 @@ CI 평가 → API 업로드 → 웹 비교·승인 → PR 게이트
 python -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock      # Windows: .venv/Scripts/python
 .venv/bin/python -m pip install --no-deps -e .
-PYTHONUTF8=1 .venv/bin/python -m pytest -q                 # PostgreSQL 시험은 ARG_TEST_DATABASE_URL 이 있을 때만 실행(없으면 UNVERIFIED 로 건너뜀)
 cd frontend && npm ci && npm test && npm run build
 ```
 
