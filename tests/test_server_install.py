@@ -22,6 +22,7 @@ echo "kubectl $*" >> "$FAKE_LOG"
 case "$*" in
   *"get nodes"*jsonpath*) printf 10.0.0.5 ;;
   *"get nodes"*) echo "n1 Ready" ;;
+  *"get secret arg-litellm-provider-keys"*) [ -f "$FAKE_DIR/providerkeys" ] ;;
   *"get secret arg-api-tokens"*) [ -f "$FAKE_DIR/tokens" ] ;;
   *"get secret arg-eval-job-token"*) [ -f "$FAKE_DIR/jobtoken" ] ;;
   *"create secret generic arg-api-tokens"*) cat > "$FAKE_DIR/tokens" ;;
@@ -147,3 +148,13 @@ def test_build_images_uses_the_built_tag_and_the_default_uses_published_ones(tmp
     assert "--target api" in calls and "--target eval" in calls and "Dockerfile.web -t arg-web:local-abc123" in calls
     for part in ("api", "eval", "web"):
         assert f"image.{part}.tag=local-abc123" in calls
+
+
+def test_gateway_without_a_provider_key_secret_starts_with_no_static_models(tmp_path):
+    """2026-12-29 EC2 실측: 차트 예시 모델이 키 없이 올라가 웹에서 같은 이름을 반영할 수 없었다."""
+    assert run(tmp_path, ENABLE_GATEWAY="1").returncode == 0
+    assert "gateway.litellm.models=[]" in (tmp_path / "calls").read_text(encoding="utf-8")
+    (tmp_path / "providerkeys").touch()      # 운영자가 키 Secret 을 직접 만든 설치는 고정 목록을 유지한다
+    (tmp_path / "calls").write_text("", encoding="utf-8")
+    assert run(tmp_path).returncode == 0
+    assert "gateway.litellm.models" not in (tmp_path / "calls").read_text(encoding="utf-8")
