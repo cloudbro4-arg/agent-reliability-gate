@@ -96,6 +96,8 @@ spec:
             {{- if eq .Values.api.executor "k8s" }}
             - name: ARG_EVAL_IMAGE
               value: {{ include "arg.image" (dict "img" .Values.image.eval "root" .) | quote }}
+            - name: ARG_EVAL_JOB_SUBJECT
+              value: {{ .Values.api.evalJobSubject | quote }}
             {{- end }}
             {{- with .Values.api.corsOrigins }}
             - name: ARG_CORS_ORIGINS
