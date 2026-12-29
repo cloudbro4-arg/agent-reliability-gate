@@ -842,7 +842,8 @@ def test_litellm_db_job_can_reach_the_database_under_network_policy():
     """2026-12-29 EC2 실측: DB 준비 Job 의 egress 를 여는 정책이 없어 default-deny 에 막혔다. hook 정책은 일반 리소스를 덮지 못한다."""
     out = render("--set", "image.allowTag=true", "--set", "gateway.litellm.enabled=true", "--set", "gateway.litellm.database.enabled=true",
                  "--set", "gateway.litellm.image.digest=sha256:" + "a" * 64, "--set", "networkPolicy.kubeApiCidr=10.9.9.9/32",
-                 "--set", "localPostgres.password=test-password-0123456789", values=PROVIDERS / "k3s" / "values.yaml")
+                 "--set", "localPostgres.password=test-password-0123456789", "--set", "ingress.host=arg.example.com", "--set", "api.publicOrigin=https://arg.example.com",
+                 "--set", "gateway.litellm.ingress.host=gw.example.com", values=PROVIDERS / "k3s" / "values.yaml")
     assert out.returncode == 0, out.stderr
     ds = [d for d in yaml.safe_load_all(out.stdout) if d]
     job = next(d for d in ds if d["kind"] == "Job" and d["metadata"]["name"].startswith("arg-litellm-db"))
