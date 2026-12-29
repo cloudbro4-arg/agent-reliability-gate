@@ -57,4 +57,4 @@ In a cluster the Helm chart can run a backup CronJob and a one-off restore rehea
 
 - 코멘트는 마커(`<!-- arg-gate -->`)가 붙은 **봇 코멘트 1개**를 갱신한다(없으면 생성). 사람이 같은 마커를 써도 건드리지 않는다.
 - 권한: 워크플로 `permissions` 에 `statuses: write`, `pull-requests: write` 만 있다. **fork PR** 은 토큰이 읽기 전용이라 게시를 건너뛰고 job summary 만 남긴다(`pull_request_target` 은 쓰지 않는다). 권한 오류(403)는 경고만 하고 job 을 실패시키지 않는다(`--strict` 로 바꿀 수 있음).
-- **한계**: 지금 입력은 고정 fixture 비교(`ci/fixtures`)다. PR 의 코드 변경을 평가해 ARG API 의 비교·결정을 이 status 로 연결하는 것은 별도 설계가 필요하다. `arg/gate` 를 브랜치 보호의 필수 check 로 지정하면 fixture 가 바뀐 PR 에서만 status 가 생기므로, 지정 전에 이 점을 확인할 것. GitHub App/check-run 방식은 디퍼.
+- **한계**: 지금 입력은 고정 fixture 비교(`examples/quickstart`)다. PR 의 코드 변경을 평가해 ARG API 의 비교·결정을 이 status 로 연결하는 것은 별도 설계가 필요하다. `arg/gate` 를 브랜치 보호의 필수 check 로 지정하면 fixture 가 바뀐 PR 에서만 status 가 생기므로, 지정 전에 이 점을 확인할 것. GitHub App/check-run 방식은 디퍼.

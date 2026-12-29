@@ -114,9 +114,7 @@ improvement:
 
 ## 6. 재현
 
-```powershell
-arg scenario run scenarios --policy examples/team-policies/policies/org-baseline.yaml examples/team-policies/policies/team-support-strict.yaml examples/team-policies/policies/team-cost-sensitive.yaml examples/team-policies/policies/team-pilot-observe.yaml
-```
+팀 정책의 기대 판정을 재현하는 시나리오 파일은 저장소에 두지 않는다(메인테이너 로컬 시험용). 정책을 바꾼 뒤에는 `arg gate` 로 자신의 비교 결과에 직접 적용해 판정을 확인한다.
 
 저장된 출력으로 판정하므로 모델 호출이 없다. 시나리오 데이터셋은 승인된 데이터셋이 아니어서 재현은 승인을 가정하고 결과에 `approval_assumed: true` 를 남긴다.
 

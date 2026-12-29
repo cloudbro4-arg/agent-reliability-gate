@@ -6,15 +6,10 @@ ARG 원래 과제(CI 실패 원인 분류)가 아닌 과제 한 벌이다. 데�
 |---|---|
 | 평가 템플릿(합성 PII, 환불 도구 순서·별칭, 에이전트 행동 가드, 합성 키·카드번호, RAG 근거 충실도) | `checks/` |
 | 조직 기본 정책 + 팀 정책(지원 엄격·비용 우선·관찰·에이전트 운영·제공자 허용 목록) + 정책 연결 | `policies/` |
-| 데이터셋(24건)·저장된 base/head 출력·기대 판정 | `../../scenarios/<id>/`(`cases.jsonl`, `scenario.yaml` 의 `expected`) |
 
-## 한 명령으로 재현(모델 호출 없음)
+## 재현
 
-```powershell
-arg scenario run scenarios --policy examples/team-policies/policies/org-baseline.yaml examples/team-policies/policies/team-support-strict.yaml examples/team-policies/policies/team-cost-sensitive.yaml examples/team-policies/policies/team-pilot-observe.yaml
-```
-
-기대 판정과 다르면 종료 코드 1 이다. 이 판정 재현은 저장소 밖(메인테이너 로컬)의 시험으로 확인하며 CI 에는 없다.
+기대 판정을 재현하는 데이터셋과 저장된 출력은 저장소에 두지 않는다(메인테이너 로컬 시험용). 정책을 바꾼 뒤에는 `arg gate` 를 자신의 비교 결과에 적용해 확인한다.
 
 ## 팀이 바꾸는 방법
 
