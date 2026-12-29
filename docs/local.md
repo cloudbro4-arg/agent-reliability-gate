@@ -1,6 +1,6 @@
 # 로컬 Kubernetes 배포 가이드
 
-> **상태: ✅ 검증 완료(macOS Apple Silicon).** `scripts/install_local.sh` 로 빈 상태에서 k3d 에 설치하고 HTTP 로그인·비밀번호 변경·프로젝트 생성, 재실행 뒤 데이터·비밀값 유지를 확인했다(2026-12-29, OrbStack Docker + k3d v5.9.0). Linux 실기 실행은 아직 확인하지 않았다. **로컬이 ARG의 기본(local-first) 배포 대상이며, 클라우드 provider는 같은 절차를 각 환경에서 밟는 것이다.**
+> **상태: ✅ 검증 완료(macOS Apple Silicon).** `scripts/install_local.sh` 로 빈 상태에서 k3d 에 설치하고 HTTP 로그인·비밀번호 변경·프로젝트 생성, 재실행 뒤 데이터·비밀값 유지를 확인했다(2026-12-29, OrbStack Docker + k3d v5.9.0). Linux 는 새 Ubuntu 24.04(amd64, 2 vCPU·8 GB) 에서 같은 스크립트로 설치하고, 웹 API 로 Upstage 키 등록 → 모델 반영 → 평가 실행 성공까지 확인했다(2026-12-29). 화면 클릭 확인은 macOS 만 했다. **로컬이 ARG의 기본(local-first) 배포 대상이며, 클라우드 provider는 같은 절차를 각 환경에서 밟는 것이다.**
 
 이 문서는 개발자 소유 로컬 Kubernetes(k3d, kind, minikube, OrbStack 등)에 ARG를 배포하는 방법이다. 코드를 몰라도 되는 **체험**은 배포가 아니라 [demo.md](demo.md)를 보라 — 그건 단일 컨테이너 데모다. 이 문서는 실제 Helm 배포 경로의 로컬 버전이다.
 
