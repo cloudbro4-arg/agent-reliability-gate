@@ -82,7 +82,7 @@ class GitHubClient:
             status, items = self._json("GET", f"/repos/{repo}/issues/{pr}/comments?per_page=100", token)
             if status == 200:
                 for c in items or []:
-                    if MARKER in (c.get("body") or ""):
+                    if MARKER in (c.get("body") or "") and (c.get("user") or {}).get("type") == "Bot":      # 사람이 심어 둔 마커는 건드리지 않는다
                         existing_id = c["id"]
                         break
         if existing_id is not None:

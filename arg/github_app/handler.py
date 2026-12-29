@@ -114,7 +114,7 @@ class Handler:
             inst = self.store.installation(int(inst_id))
         if inst and inst.get("suspended"):
             return {"outcome": "installation_suspended"}
-        linked = self.store.repository(repo) or {}
+        linked = self.store.repository(repo, (p.get("repository") or {}).get("id"), int(inst_id)) or {}
         project_id = linked.get("project_id") or (inst or {}).get("project_id")
         run_id = int(run["id"])
         token = self.tokens.token(int(inst_id))

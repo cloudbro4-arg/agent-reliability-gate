@@ -19,7 +19,8 @@ concurrency:
 jobs:
   eval:
     name: ARG eval
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # ARG 웹이 만든 연결 PR(arg/setup-*)은 사람이 읽고 병합하기 전에는 실행하지 않는다
+    if: github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.event.pull_request.head.ref, 'arg/setup-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

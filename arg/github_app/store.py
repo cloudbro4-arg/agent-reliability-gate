@@ -20,8 +20,10 @@ class MemoryStore:
         self.repositories[repo_id] = {**old, "installation_id": installation_id, "repo_id": repo_id, "full_name": full_name,
                                       "private": private, "active": active}
 
-    def repository(self, full_name: str) -> dict | None:
-        return next((r for r in self.repositories.values() if r["full_name"] == full_name and r["active"]), None)
+    def repository(self, full_name: str, repo_id: int | None, installation_id: int) -> dict | None:
+        """이름은 재사용될 수 있어 저장소 id 와 설치가 모두 맞아야 한다."""
+        r = self.repositories.get(repo_id)
+        return r if r and r["active"] and r["installation_id"] == installation_id else None
 
     def deactivate_repositories(self, installation_id: int) -> None:
         for r in self.repositories.values():
@@ -75,10 +77,12 @@ class SqlStore:
             r.installation_id, r.full_name, r.private, r.active = installation_id, full_name, private, active
         self.db.flush()
 
-    def repository(self, full_name: str) -> dict | None:
+    def repository(self, full_name: str, repo_id: int | None, installation_id: int) -> dict | None:
+        """이름은 재사용될 수 있어 저장소 id 와 설치가 모두 맞아야 한다."""
         from sqlalchemy import select
         from ..db.models import GithubRepository
-        r = self.db.scalar(select(GithubRepository).where(GithubRepository.full_name == full_name, GithubRepository.active))
+        r = self.db.scalar(select(GithubRepository).where(
+            GithubRepository.repo_id == repo_id, GithubRepository.installation_id == installation_id, GithubRepository.active))
         return None if r is None else {"repo_id": r.repo_id, "full_name": r.full_name, "project_id": r.project_id}
 
     def deactivate_repositories(self, installation_id: int) -> None:

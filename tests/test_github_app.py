@@ -119,7 +119,7 @@ def test_job_log_error_mentions_retention_and_failed_jobs_filter():
 
 
 def test_upsert_comment_updates_marker_comment_else_creates():
-    existing = [{"id": 11, "body": "다른 코멘트"}, {"id": 22, "body": MARKER + "\n이전"}]
+    existing = [{"id": 11, "body": "다른 코멘트"}, {"id": 22, "body": MARKER + "\n이전", "user": {"type": "Bot"}}]
     gh = FakeGH({("GET", "/issues/3/comments"): (200, {}, json.dumps(existing).encode()),
                  ("PATCH", "/issues/comments/22"): (200, {}, b'{"id": 22}')})
     assert GitHubClient(gh).upsert_comment("o/r", 3, "본문", "T") == 22
@@ -188,7 +188,7 @@ def test_classify_flags_human_review_without_cross_and_for_unreadable_label():
 def run_payload(conclusion="failure", fork=False, prs=True, action="completed"):
     run = {"id": 44121251122, "conclusion": conclusion, "head_sha": "abc123", "pull_requests": [{"number": 7}] if prs else [],
            "head_repository": {"full_name": "fork/r" if fork else "o/r"}}
-    return {"action": action, "workflow_run": run, "repository": {"full_name": "o/r", "owner": {"login": "o"}}, "installation": {"id": 99}}
+    return {"action": action, "workflow_run": run, "repository": {"id": 1, "full_name": "o/r", "owner": {"login": "o"}}, "installation": {"id": 99}}
 
 
 def delivery(payload, did="d-1", event="workflow_run"):
@@ -313,4 +313,29 @@ def test_repository_events_project_resolution_and_own_workflow_is_skipped():
     assert e.store.failures[(44121251122, 555)]["project_id"] == "pid"
     removed = {"action": "removed", "installation": {"id": 99}, "repositories_removed": [{"id": 1, "full_name": "o/r"}]}
     e.handler.handle(delivery(removed, did="r-4", event="installation_repositories"))
-    assert e.store.repository("o/r") is None
+    assert not any(r["active"] for r in e.store.repositories.values() if r["full_name"] == "o/r")
+
+
+def test_the_setup_pr_never_runs_evaluation_before_a_person_merges_it():
+    """ARG 관리자가 고른 진입점·케이스가 병합 전에 그 저장소의 Actions 에서 실행되면 안 된다."""
+    import pathlib, yaml
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for p in ("arg/starter/common/workflow.yml", "templates/workflows/arg-pr-eval-entry.yml"):
+        cond = yaml.safe_load((root / p).read_text(encoding="utf-8"))["jobs"]["eval"]["if"]
+        assert "!startsWith(github.event.pull_request.head.ref, 'arg/setup-')" in cond, p
+
+
+def test_a_reused_repository_name_does_not_inherit_the_old_project_link():
+    s = MemoryStore()
+    s.upsert_repository(9, 1, "o/r", True)
+    s.repositories[1]["project_id"] = "p1"
+    assert s.repository("o/r", 1, 9)["project_id"] == "p1"
+    assert s.repository("o/r", 2, 77) is None          # 같은 이름의 새 저장소
+    assert s.repository("o/r", 1, 77) is None          # 다른 설치
+
+
+def test_a_persons_comment_with_the_marker_is_not_taken_over():
+    planted = [{"id": 5, "body": MARKER, "user": {"type": "User"}}]
+    gh = FakeGH({("GET", "/issues/3/comments"): (200, {}, json.dumps(planted).encode()),
+                 ("POST", "/issues/3/comments"): (201, {}, b'{"id": 33}')})
+    assert GitHubClient(gh).upsert_comment("o/r", 3, "본문", "T") == 33
