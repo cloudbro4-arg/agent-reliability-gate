@@ -14,7 +14,7 @@ ARG 원래 과제(CI 실패 원인 분류)가 아닌 과제 한 벌이다. 데�
 arg scenario run scenarios --policy examples/team-policies/policies/org-baseline.yaml examples/team-policies/policies/team-support-strict.yaml examples/team-policies/policies/team-cost-sensitive.yaml examples/team-policies/policies/team-pilot-observe.yaml
 ```
 
-기대 판정과 다르면 종료 코드 1 이다. CI 시험: `tests/test_team_policies_fb2.py::test_scenarios_reproduce_pre_registered_expectations`.
+기대 판정과 다르면 종료 코드 1 이다. 이 판정 재현은 저장소 밖(메인테이너 로컬)의 시험으로 확인하며 CI 에는 없다.
 
 ## 팀이 바꾸는 방법
 
