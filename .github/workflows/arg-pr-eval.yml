@@ -33,7 +33,7 @@ jobs:
       # approved digest, so a PR that edits it gets not_ready instead of a silently different dataset.
       CASES: data/ci/pr_gate_cases.jsonl
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
