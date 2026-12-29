@@ -101,13 +101,20 @@ jobs:
         run: |
           mkdir -p out
           if [ "$IS_FORK" = "true" ]; then why="fork 에서 온 PR 은 평가하지 않는다(시크릿을 주지 않는다)."
+          elif [ "$EVAL_RESULT" = "skipped" ] && [ ! -f base/.github/workflows/arg-pr-eval.yml ]; then
+            # ARG 를 처음 추가하는 PR(연결 PR 포함). 판단 근거는 PR 이 바꿀 수 없는 base 의 내용이다(브랜치 이름이 아니다)
+            printf 'ARG PR 평가: 연결 PR\n%s\n' "이 PR 이 ARG 평가를 처음 추가한다. 병합한 뒤 만드는 PR 부터 판정한다. \"ARG gate\" 를 필수 검사로 지정하는 것은 그 다음이다." | tee out/comment.md
+            echo "ARG_SETUP_PR=1" >> "$GITHUB_ENV"
+            exit 0
           elif [ "$EVAL_RESULT" != "success" ]; then why="평가 작업이 끝나지 않았다($EVAL_RESULT). ARG eval 작업의 로그를 확인한다."
           else exit 0; fi
           printf 'ARG PR 평가: NOT READY\n%s\n' "$why" | tee out/comment.md
           exit 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        if: env.ARG_SETUP_PR != '1'
         with: {name: arg-results, path: out}
       - name: compare and gate
+        if: env.ARG_SETUP_PR != '1'
         env:
           ARG_API_URL: ${{ vars.ARG_API_URL }}
           ARG_PROJECT: ${{ vars.ARG_PROJECT }}
