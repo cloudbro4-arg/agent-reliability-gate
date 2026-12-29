@@ -590,6 +590,15 @@ def _resolve_prompt(ctx: Ctx, raw: str) -> tuple[Prompt | None, str, list[str]]:
     - `name@vN`: 그 버전(없으면 422). - `name:label`(latest 포함): 라벨이 가리키는 버전(없으면 422).
     - 이름만: 저장소에 있으면 최신 버전으로 해석하고 경고, 저장소에 없으면 파일 이름으로 실행(버전 정보 없음, 경고)."""
     db = ctx.db
+    try:    # a prompt row id (UUID) is accepted and pinned to its name@vN; the Job only understands names
+        pid = uuid.UUID(raw)
+    except ValueError:
+        pid = None
+    if pid is not None:
+        p = db.scalar(select(Prompt).where(Prompt.project_id == ctx.project.id, Prompt.id == pid))
+        if p is None:
+            raise HTTPException(422, f"프롬프트 저장소에 id {raw} 가 없다")
+        return p, f"{p.name}@v{p.version}", []
     name, v = ver.split_ref(raw)
     if v is not None:
         p = db.scalar(select(Prompt).where(Prompt.project_id == ctx.project.id, Prompt.name == name, Prompt.version == v))
