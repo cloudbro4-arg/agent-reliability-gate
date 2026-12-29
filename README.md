@@ -17,7 +17,8 @@
 | **내 저장소 PR 에 붙이기** | GitHub Actions | `arg init` 으로 시작([처음 붙이는 순서](docs/quickstart-cli.md#pr-평가를-처음-붙이는-순서)). 승인 뒤 **마지막으로** `ARG gate` 를 필수 검사로 지정. PR 점검 [예제](examples/github-actions/arg-pr-check.yml), 평가 [목록](docs/evaluations.md) |
 | **서버 1대에 올리기** (HTTPS 포함) | 리눅스 서버 2 vCPU·4 GB | [cloud/quickstart.md](docs/cloud/quickstart.md) |
 | **AWS 에 올리기** (EC2 1대, 명령 한 번) | AWS 계정 | [cloud/aws.md](docs/cloud/aws.md) (AWS 실배포는 미확인) |
-| 노트북 Kubernetes·다른 클라우드 | Helm | [local.md](docs/local.md), [cloud/](docs/cloud/README.md) |
+| **노트북에 설치** (명령 한 번: `scripts/install_local.sh`) | macOS(Apple Silicon)·Linux, Docker, k3d, kubectl, helm | [local.md](docs/local.md) |
+| 다른 클라우드 | Helm | [cloud/](docs/cloud/README.md) |
 
 ```bash
 git clone https://github.com/cloudbro4-arg/agent-reliability-gate.git && cd agent-reliability-gate

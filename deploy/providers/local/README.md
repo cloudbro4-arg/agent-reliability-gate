@@ -5,5 +5,5 @@
 - 절차: [docs/local.md](../../../docs/local.md).
 
 ```sh
-helm install arg deploy/helm/arg -f deploy/providers/local/values.yaml
+scripts/install_local.sh     # k3d 클러스터 생성부터 로그인 주소까지 한 번에
 ```
