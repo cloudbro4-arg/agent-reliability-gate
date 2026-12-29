@@ -8,7 +8,6 @@
 | [k3s/](k3s/) | ✅ 검증(새 K3s 단일 노드) | 번들 PostgreSQL(체험·검증용) | 게시된 릴리스 태그 | [docs/cloud/quickstart.md](../../docs/cloud/quickstart.md) |
 | [zadara/](zadara/) | ✅ 검증(단일 노드) | **DB 전용 VM**(관리형 PostgreSQL 없음) | 노드에 직접 import([registryless](../registryless/)) | [docs/cloud/zadara.md](../../docs/cloud/zadara.md) |
 | [aws/](aws/) | 📝 템플릿 | 관리형 RDS for PostgreSQL | ECR digest | [docs/cloud/aws.md](../../docs/cloud/aws.md) |
-| [gcp/](gcp/) | 📝 템플릿 | 관리형 Cloud SQL for PostgreSQL | Artifact Registry digest | [docs/cloud/gcp.md](../../docs/cloud/gcp.md) |
 
 ## 원칙
 

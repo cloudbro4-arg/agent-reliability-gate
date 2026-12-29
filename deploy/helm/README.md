@@ -2,7 +2,7 @@
 
 `deploy/helm/arg` 는 ARG Web·API·마이그레이션 hook·평가 Job RBAC·NetworkPolicy·선택 백업을 배포하는 차트다. **PostgreSQL 은 설치하지 않는다**(클러스터 밖 관리형 DB 또는 DB 전용 VM 을 쓴다. 번들 PostgreSQL 은 로컬 체험 전용). 대상별 값은 [deploy/providers/](../providers/README.md). 설계 배경과 한계는 [docs/infra-design.md](../../docs/infra-design.md).
 
-지원 상태 **Preview**: 로컬 k3d 단일 노드에서 `helm install` → 마이그레이션 → API/Web Running → `/readyz` database:true → `scripts/e2e.py` 20/20 을 확인했다. Zadara 단일 노드 K3s(클러스터 밖 DB VM)에서도 설치·운영 중이다([docs/cloud/zadara.md](../../docs/cloud/zadara.md)). AWS/GCP 는 미검증 템플릿이다.
+지원 상태 **Preview**: 로컬 k3d 단일 노드에서 `helm install` → 마이그레이션 → API/Web Running → `/readyz` database:true → `scripts/e2e.py` 20/20 을 확인했다. Zadara 단일 노드 K3s(클러스터 밖 DB VM)에서도 설치·운영 중이다([docs/cloud/zadara.md](../../docs/cloud/zadara.md)). AWS 는 미검증 템플릿이다. 지원 클라우드는 Zadara 와 AWS 다.
 
 ```bash
 helm upgrade --install arg deploy/helm/arg -n arg-app -f deploy/providers/zadara/values.yaml \

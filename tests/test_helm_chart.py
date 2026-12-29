@@ -411,7 +411,7 @@ def test_backup_scripts_wait_for_the_database_after_pod_start():
 
 # ---- 클라우드별 값(deploy/providers): 클라우드에서는 DB 를 클러스터 안에 두지 않는다 ---------------------------
 
-@pytest.mark.parametrize("cloud", ["zadara", "aws", "gcp"])
+@pytest.mark.parametrize("cloud", ["zadara", "aws"])
 def test_cloud_provider_values_never_bundle_postgres_and_share_one_db_secret(cloud):
     extra = ZADARA_SETS if cloud == "zadara" else [*DIGESTS, "--set", "networkPolicy.kubeApiCidr=10.9.9.9/32",
                                                    "--set", "networkPolicy.externalDb.cidr=10.8.8.8/32"]
