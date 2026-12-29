@@ -74,3 +74,10 @@ panel_round6ko/
 panel_round6en/
 
 tests/
+# Credentials and state that must never be committed
+*.key
+id_rsa*
+id_ed25519*
+terraform.tfvars
+*.auto.tfvars
+.aws/
