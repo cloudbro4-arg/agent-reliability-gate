@@ -109,7 +109,7 @@ helm values에서 `image.allowTag=true` + `tag=zadara` + `pullPolicy=IfNotPresen
 
 ### 레지스트리(GHCR)를 쓰는 정식 경로
 
-레지스트리 push 권한이 있으면(현재는 `write:packages` 부재, #39), Zadara 배포의 이미지 레지스트리로 GitHub Container Registry(GHCR)를 쓴다. AWS는 ECR, GCP는 Artifact Registry를 쓰듯 — 레지스트리는 provider 선택 사항이다.
+레지스트리 push 권한이 있으면(현재는 `write:packages` 부재, #39), Zadara 배포의 이미지 레지스트리로 GitHub Container Registry(GHCR)를 쓴다. AWS는 ECR을 쓰듯 — 레지스트리는 provider 선택 사항이다.
 
 이미지 이름(우리 Zadara 경로 기준):
 
@@ -178,7 +178,7 @@ helm install arg deploy/helm/arg -f deploy/providers/zadara/values.yaml -n arg-d
 
 ### 6.1 Zadara 에서 쓸 수 있는 DB 선택지 (2026-11-12 확인)
 
-콘솔 계정의 프로젝트 범위 토큰으로 `/api/v2/engines` 를 조회한 결과, 켜져 있는 관리형 엔진은 Kubernetes 1.16·Docker Registry·LBaaS·VPC DNS·NAT 뿐이었다. DB 서비스(`dbc-manager`) 프로필은 모두 `enabled: false` 이고 DB 이미지는 MySQL 8.0 하나뿐이라 **관리형 PostgreSQL 은 쓸 수 없다**. 그래서 DB 전용 VM 을 쓴다. 다른 클라우드는 관리형(RDS, Cloud SQL 등)을 우선한다([external-db.md](../external-db.md)).
+콘솔 계정의 프로젝트 범위 토큰으로 `/api/v2/engines` 를 조회한 결과, 켜져 있는 관리형 엔진은 Kubernetes 1.16·Docker Registry·LBaaS·VPC DNS·NAT 뿐이었다. DB 서비스(`dbc-manager`) 프로필은 모두 `enabled: false` 이고 DB 이미지는 MySQL 8.0 하나뿐이라 **관리형 PostgreSQL 은 쓸 수 없다**. 그래서 DB 전용 VM 을 쓴다. 다른 클라우드는 관리형(RDS)을 우선한다([external-db.md](../external-db.md)).
 
 ### 6.2 DB 전용 VM (최소 사양)
 

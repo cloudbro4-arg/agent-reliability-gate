@@ -36,7 +36,7 @@ api.insecureCookies: true            # HTTP 로컬 전용(운영 금지)
 
 **빠른 시작(번들 DB):** 서버 1대에 올리는 전체 명령은 [cloud/quickstart.md](cloud/quickstart.md) 에 있습니다. 번들 PostgreSQL 이 클러스터 안에 뜹니다. 단일 노드(K3s 등)에서는 동작하지만, 노드·디스크 장애에 데이터가 같이 사라지므로 체험·검증용입니다.
 
-**운영(외부 DB):** 멀티 노드·HA 운영에서는 외부 관리형 DB 를 권장합니다. 관리형 PostgreSQL(AWS RDS, GCP Cloud SQL 등)을 최소 사양으로 만들고 Secret 에 연결 문자열을 넣습니다(절차: [external-db.md](external-db.md)). 관리형이 없는 IaaS(예: Zadara zCompute)는 같은 VPC 의 DB 전용 VM 을 씁니다([cloud/zadara.md](cloud/zadara.md) 6절).
+**운영(외부 DB):** 멀티 노드·HA 운영에서는 외부 관리형 DB 를 권장합니다. 관리형 PostgreSQL(AWS RDS)을 최소 사양으로 만들고 Secret 에 연결 문자열을 넣습니다(절차: [external-db.md](external-db.md)). 관리형이 없는 IaaS(예: Zadara zCompute)는 같은 VPC 의 DB 전용 VM 을 씁니다([cloud/zadara.md](cloud/zadara.md) 6절).
 
 - 관측: 번들 Prometheus 를 쓰거나 C 처럼 기존 것에 붙입니다.
 
@@ -50,7 +50,7 @@ ingress.host: <your-host>            # 예: arg.example.com 또는 <ip>.nip.io
 api.publicOrigin: https://<your-host>
 ```
 
-→ provider 별 상세: [docs/cloud/README.md](cloud/README.md) (AWS / GCP / Zadara).
+→ provider 별 상세: [docs/cloud/README.md](cloud/README.md) (AWS / Zadara).
 - 비번은 기본 `revealPassword=secret`: `kubectl -n <ns> get secret <release>-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d`.
 - 데이터는 CI(GitHub Actions)가 평가 결과를 API 로 업로드하는 경로로 들어옵니다(웹에서 프로젝트·데이터셋·프롬프트를 만들 수도 있습니다).
 

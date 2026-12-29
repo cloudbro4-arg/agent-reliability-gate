@@ -2,7 +2,7 @@
 
 이 문서는 ARG의 **provider 무관 인프라 설계**다. 어느 클라우드(또는 로컬)에서나 동일한 아키텍처·차트 계약·보안 경계를 정의한다. 특정 클라우드에서만 다른 점(인스턴스 생성, 네트워크/방화벽, 레지스트리, 볼륨 타입, egress 특이사항)은 [providers/](cloud/README.md)에서 다루고 이 문서에 박지 않는다.
 
-각 항목은 **구현됨**(코드·차트·시험이 있고 확인), **설계만**(문서·값 계약뿐), **미확인**(환경이 없어 검증하지 못함)으로 표시한다. **Zadara zCompute 단일 노드 K3s 배포는 실제 검증했다**(helm install, `/readyz` database:true, E2E 20/20 — [cloud/zadara.md](cloud/zadara.md)). 다른 provider(AWS/GCP)는 미검증 템플릿이다.
+각 항목은 **구현됨**(코드·차트·시험이 있고 확인), **설계만**(문서·값 계약뿐), **미확인**(환경이 없어 검증하지 못함)으로 표시한다. **Zadara zCompute 단일 노드 K3s 배포는 실제 검증했다**(helm install, `/readyz` database:true, E2E 20/20 — [cloud/zadara.md](cloud/zadara.md)). AWS 는 미검증 템플릿이다.
 
 ## 1. 구성도 (provider 무관)
 
@@ -26,7 +26,7 @@
 |---|---|---|---|
 | 로컬 (k3d/kind/OrbStack) | 개발자 소유 단일 노드 | localPostgres(ephemeral) | ✅ helm install → E2E 20/20 ([local.md](local.md)) |
 | Zadara zCompute | IaaS 노드 + K3s | DB 전용 VM(관리형 PostgreSQL 없음) | ✅ helm install → E2E 20/20 ([cloud/zadara.md](cloud/zadara.md)) |
-| AWS / GCP | EC2/GCE+K3s 또는 EKS/GKE | 관리형 DB(RDS/Cloud SQL) | 📝 미검증 템플릿 |
+| AWS | EC2+K3s 또는 EKS | 관리형 DB(RDS) | 📝 미검증 템플릿 |
 
 대상별 차이(클러스터 준비, 이미지 로드, 네트워크, 레지스트리)는 [providers/](cloud/README.md)에서 다룬다.
 
@@ -42,7 +42,7 @@
 | 모니터링 | `/metrics` 내부 scrape, ServiceMonitor 는 CRD 가 있을 때만 | 렌더링 |
 | 값 | `values.yaml`(기본, 중립), `deploy/providers/local/values.yaml`, `deploy/providers/zadara/values.yaml`. 새 provider 는 `deploy/providers/<provider>/values.yaml` + `README.md` 를 추가([providers](../deploy/providers/README.md)) | `helm lint`, `helm template`, 로컬 k3d + Zadara K3s 설치 |
 
-**검증 상태:** **로컬 k3d 단일 노드**와 **Zadara 단일 노드 K3s** 양쪽에서 `helm install` → migrate hook → API/Web Running → `/readyz` database:true → E2E 20/20 확인(구현됨). 관리형 K8s(EKS/GKE)·멀티 노드·HA는 미검증.
+**검증 상태:** **로컬 k3d 단일 노드**와 **Zadara 단일 노드 K3s** 양쪽에서 `helm install` → migrate hook → API/Web Running → `/readyz` database:true → E2E 20/20 확인(구현됨). 관리형 K8s(EKS)·멀티 노드·HA는 미검증.
 
 ## 3. 데이터베이스 (provider 무관 설계)
 - **연결 문자열**: 인프라 Secret 의 URL 은 `postgresql://` 형식일 수 있다. `arg.db.session.normalize_url` 이 드라이버 접두사를 변환한다(`tests/test_db_url.py`). 이전 버그(`postgresql+psycopg://` 만 수용)는 수정됨.
@@ -52,7 +52,7 @@
 - **스토리지/암호화**: 볼륨 타입·암호화·키 custody 는 **provider별로 다르므로** 각 provider 가이드에서 다룬다(예: [cloud/zadara.md](cloud/zadara.md) 의 gp2/볼륨 주의). core 는 PVC 계약만 둔다.
 
 ## 4. 이미지·릴리스 (레지스트리 중립)
-- 레지스트리 중립 원칙(digest 배포, `latest` 금지, 멀티아키 amd64+arm64, 토큰 안전)은 [runbook.md](runbook.md)에 정의. 레지스트리별 구체 절차는 provider 가이드(GHCR→[zadara.md](cloud/zadara.md), ECR→[aws.md](cloud/aws.md), Artifact Registry→[gcp.md](cloud/gcp.md)).
+- 레지스트리 중립 원칙(digest 배포, `latest` 금지, 멀티아키 amd64+arm64, 토큰 안전)은 [runbook.md](runbook.md)에 정의. 레지스트리별 구체 절차는 provider 가이드(GHCR→[zadara.md](cloud/zadara.md), ECR→[aws.md](cloud/aws.md)).
 - CI 게시 워크플로 `.github/workflows/publish-images.yml`, `Makefile`: 태그(`v*`)·수동 실행에서 게시. 게시 전 `make release-gate`(시험·프론트 빌드·차트 lint·fixture `arg gate` 보고) 통과.
 - **레지스트리 없는 경로**: push 권한이 없거나 egress 가 없는 환경은 로컬 빌드 이미지를 노드 containerd 에 직접 import(#38). 아키텍처 일치(#37)에 주의.
 - **미확인/한계**: CI 워크플로의 GitHub 실행(#39, `write:packages` 부재), 멀티아키 매니페스트 push(#37), 품질 승인은 release-gate 에 미포함(합성 fixture 통과 ≠ 품질 승인). 이미지 취약점 스캔은 #5.
@@ -69,6 +69,6 @@
 | 외부 장애영역 백업 대상, 보관·암호화, 복구 리허설 | 인프라 | 차트는 PVC 백업까지 |
 | DB TLS | 인프라 | 2단계 |
 | ARG 이미지 레지스트리 게시·digest 기록, 스캔·서명 | 인프라+개발 | #5, #37, #39 |
-| 각 provider 실 배포 검증 | 인프라+개발 | Zadara ✅ 완료. AWS/GCP 는 템플릿(#36, #34) |
+| 각 provider 실 배포 검증 | 인프라+개발 | Zadara ✅ 완료. AWS 는 템플릿(#36, #34) |
 | 재배포 자동화 | 개발 | #41 |
 | OIDC | 개발 | 현재 토큰 해시 파일 |
