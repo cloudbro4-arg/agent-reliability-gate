@@ -124,7 +124,7 @@ gateway:
       openai:  { enabled: false, keyEnv: OPENAI_API_KEY,  apiBase: "" }    # 켜기 전에 데이터 반출(평가 프롬프트·로그가 OpenAI 로 전송됨)을 허용할지 정한다
     models:                       # alias 는 ARG 가 부르는 이름(그대로 전달). 단가는 제공사 문서 값이며 없으면 비용은 0 이 아니라 '모름'
       - { alias: solar-pro4,  provider: upstage, model: openai/solar-pro4,  inputCostPerToken: 0.0000003, outputCostPerToken: 0.0000012 }
-      - { alias: solar-mini4, provider: upstage, model: openai/solar-mini4, inputCostPerToken: 0.0000001, outputCostPerToken: 0.0000004 }
+      - { alias: solar-mini4, provider: upstage, model: openai/solar-mini-4-5, inputCostPerToken: 0.0000001, outputCostPerToken: 0.0000004 }
       - { alias: gpt-6-luna,  provider: openai,  model: openai/gpt-6-luna }
     resources:
       requests: { cpu: 100m, memory: 512Mi }

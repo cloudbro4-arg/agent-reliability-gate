@@ -175,6 +175,20 @@ def make_exact_label_metric(labels):
     return ExactLabelMetric
 
 
+def start_warnings(model: str, cases: list, priced: bool) -> list[str]:
+    """실행 전에 알 수 있는 약점. 실행은 계속한다."""
+    out = []
+    if not priced:
+        out.append(f"모델 {model!r} 의 가격이 게이트웨이에도 단가표(arg/prices.yaml, ARG_PRICES_FILE)에도 없어 비용이 '미측정'으로 기록된다")
+    n: dict = {}
+    for c in cases:
+        n[c["expected_root_cause"]] = n.get(c["expected_root_cause"], 0) + 1
+    solo = sorted(k for k, v in n.items() if v == 1)
+    if solo:
+        out.append(f"케이스가 1건뿐인 라벨({', '.join(solo)})은 통째로 틀려도 게이트가 차단하지 않고 경고만 낼 수 있다. 라벨마다 2건 이상 넣는다")
+    return out
+
+
 def run(model, prompt, cases_path, repeats=3, workers=4, judge="solar-pro4", max_tokens=120, temperature=0.0,
         limit=0, run_id="local", ref="local", prompts_dir=None, log=print, tags=None, guard=None,
         cross_judge=None, cross_labels=None, t1_rules=None, cross_recheck=False,
@@ -240,6 +254,8 @@ def run(model, prompt, cases_path, repeats=3, workers=4, judge="solar-pro4", max
     jset = judge_set or _prompts.resolve_judge()
     criteria = jset.evidence.text
     priced = ac.price_registered(model)
+    for w in start_warnings(model, cases, priced or model in ac.configured_prices()):
+        log(f"경고: {w}")
     configured = model in ac.configured_prices()     # 게이트웨이가 비용을 주지 않으면 설정 단가로 추정한다(#45)
     if guard is not None and guard.max_cost is not None and not (priced or configured):
         from .budget import BudgetExceeded
