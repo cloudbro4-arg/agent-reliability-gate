@@ -47,6 +47,8 @@ kubectl -n <namespace> logs job/<release>-bootstrap-admin
 
 로그인 직후에는 프로젝트가 없습니다. 플랫폼 관리자는 첫 화면에서 이름과 식별자를 넣어 만듭니다. 그다음 **대시보드**의 `첫 결정까지` 단계가 다음에 할 일을 보여 줍니다.
 
+새 프로젝트에는 평가 Job 주체(`api.evalJobSubject`, 기본 `arg-eval-job`)가 evaluator 로 함께 등록됩니다. 그래야 웹에서 요청한 실행이 데이터셋을 읽고 결과를 올릴 수 있습니다. 이 기능 전에 만든 프로젝트에는 `POST /v1/projects/{slug}/members` 로 넣습니다.
+
 ## 3. 첫 결정까지
 
 | 순서 | 웹 화면 | API |
