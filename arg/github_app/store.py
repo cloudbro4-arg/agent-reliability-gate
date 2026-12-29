@@ -15,6 +15,8 @@ class MemoryStore:
 
     def upsert_repository(self, installation_id: int, repo_id: int, full_name: str, private: bool, active: bool = True) -> None:
         old = self.repositories.get(repo_id, {"project_id": None})
+        if old.get("installation_id", installation_id) != installation_id:
+            old = {"project_id": None}      # 다른 설치(계정)로 옮긴 저장소는 연결을 다시 정한다
         self.repositories[repo_id] = {**old, "installation_id": installation_id, "repo_id": repo_id, "full_name": full_name,
                                       "private": private, "active": active}
 
@@ -68,6 +70,8 @@ class SqlStore:
         if r is None:
             self.db.add(GithubRepository(installation_id=installation_id, repo_id=repo_id, full_name=full_name, private=private, active=active))
         else:
+            if r.installation_id != installation_id:
+                r.project_id = None         # 다른 설치(계정)로 옮긴 저장소는 연결을 다시 정한다
             r.installation_id, r.full_name, r.private, r.active = installation_id, full_name, private, active
         self.db.flush()
 

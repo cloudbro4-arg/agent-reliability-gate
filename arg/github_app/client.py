@@ -7,12 +7,19 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import urllib.error
 import urllib.request
 from urllib.parse import quote
 
 API = "https://api.github.com"
 MARKER = "<!-- arg-github-app:failure -->"
+_REPO_NAME = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
+
+
+def valid_repo_name(name) -> bool:
+    """API 경로에 그대로 넣는 값이라 `owner/name` 형식만 받는다."""
+    return isinstance(name, str) and len(name) <= 300 and bool(_REPO_NAME.fullmatch(name)) and name.split("/")[1] not in (".", "..")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -42,8 +49,11 @@ class GitHubClient:
         headers = self._h(token)
         if data is not None:
             headers["Content-Type"] = "application/json"
-        status, _, resp = self.http(method, self.api + path, headers, data)
-        return status, (json.loads(resp) if resp else None)
+        try:
+            status, _, resp = self.http(method, self.api + path, headers, data)
+            return status, (json.loads(resp) if resp else None)
+        except (OSError, ValueError) as e:
+            raise RuntimeError(f"GitHub 응답을 읽지 못했다({type(e).__name__})") from None
 
     def failed_jobs(self, repo: str, run_id: int, token: str) -> list[dict]:
         status, d = self._json("GET", f"/repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", token)
@@ -95,8 +105,10 @@ class GitHubClient:
         for page in range(1, 101):
             status, d = self._json("GET", f"/installation/repositories?per_page=100&page={page}", token)
             self._expect(status, "저장소 목록")
-            batch = d.get("repositories", [])
-            out += batch
+            batch = d.get("repositories") if isinstance(d, dict) else None
+            if not isinstance(batch, list):
+                raise RuntimeError("저장소 목록의 형식이 다르다")
+            out += [r for r in batch if isinstance(r, dict) and type(r.get("id")) is int and valid_repo_name(r.get("full_name"))]
             if len(batch) < 100:
                 return out
         return out
@@ -109,7 +121,8 @@ class GitHubClient:
     def open_pulls(self, repo: str, token: str) -> list[dict]:
         status, d = self._json("GET", f"/repos/{repo}/pulls?state=open&per_page=100", token)
         self._expect(status, "PR 목록")
-        return [{"number": p["number"], "url": p.get("html_url", ""), "head": (p.get("head") or {}).get("ref", "")} for p in d or []]
+        return [{"number": p["number"], "url": p.get("html_url", ""), "head": (p.get("head") or {}).get("ref", ""),
+                 "head_repo": ((p.get("head") or {}).get("repo") or {}).get("full_name", "")} for p in d or []]
 
     def file_exists(self, repo: str, path: str, ref: str, token: str) -> bool:
         status, _ = self._json("GET", f"/repos/{repo}/contents/{quote(path)}?ref={quote(ref, safe='')}", token)

@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 from . import comment as _comment
 from . import logs as _logs
 from .classify import classify as _classify
+from .client import valid_repo_name
 from .webhook import Delivery
 
 FAIL_CONCLUSIONS = ("failure", "timed_out")
@@ -91,7 +92,7 @@ class Handler:
 
     def _save_repositories(self, installation_id: int, repos, active: bool) -> None:
         for r in repos or []:
-            if r.get("id") and r.get("full_name"):
+            if r.get("id") and valid_repo_name(r.get("full_name")):
                 self.store.upsert_repository(installation_id, int(r["id"]), r["full_name"], bool(r.get("private")), active)
 
     # ------------------------------------------------------------------ workflow_run

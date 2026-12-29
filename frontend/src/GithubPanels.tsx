@@ -4,6 +4,12 @@ import type { DatasetRow, FailureRow, GithubRepoRow, PolicyRow, SetupBody, Setup
 import { EmptyLine, Panel } from './layout'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/
+
+/** 검증된 값으로만 GitHub 주소를 만든다. */
+export function prUrl(repo: string, pr: number | null): string | null {
+  return REPO.test(repo) && pr !== null && Number.isInteger(pr) && pr > 0 ? `https://github.com/${repo}/pull/${pr}` : null
+}
 
 /** 저장소 연결(플랫폼 관리자), 연결 PR(프로젝트 관리자), CI 실패 분류(#506, #517). */
 export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role: string; platformAdmin: boolean }) {
@@ -11,11 +17,21 @@ export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [failures, setFailures] = useState<FailureRow[]>([])
   const [msg, setMsg] = useState('')
+  // PR 코멘트의 링크(?repo=&pr=)로 들어오면 그 PR 의 분류만 보여 준다
+  const [only, setOnly] = useState(() => {
+    const q = new URLSearchParams(window.location.search)
+    return { repo: q.get('repo') ?? '', pr: Number(q.get('pr')) || null }
+  })
+  const filtered = Boolean(only.repo || only.pr)
   const load = () => {
     api.githubRepositories().then((r) => { setConfigured(Boolean(r.configured)); setRepos(r.repositories ?? []) }).catch((e) => setMsg(errText(e)))
-    api.githubFailures(slug).then((f) => setFailures(Array.isArray(f) ? f : [])).catch((e) => setMsg(errText(e)))
   }
   useEffect(load, [slug])
+  useEffect(() => {
+    let live = true
+    api.githubFailures(slug, only.repo, only.pr).then((f) => { if (live) setFailures(Array.isArray(f) ? f : []) }).catch((e) => setMsg(errText(e)))
+    return () => { live = false }
+  }, [slug, only])
   if (configured === null) return msg ? <p role="alert" className="muted">{msg}</p> : null
   const mine = repos.filter((r) => r.project === slug && r.active)
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); setMsg(''); load() } catch (e) { setMsg(errText(e)) } }
@@ -42,13 +58,16 @@ export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role
         {msg && <p role="alert" className="muted">{msg}</p>}
       </Panel>
       {role === 'admin' && configured && mine.length > 0 && <SetupPr slug={slug} repos={mine} />}
-      {failures.length > 0 && (
-        <Panel title="CI 실패 분류" id="gh-failures" flush>
+      {(failures.length > 0 || filtered) && (
+        <Panel title="CI 실패 분류" id="gh-failures" flush aside={filtered ? <button type="button" onClick={() => setOnly({ repo: '', pr: null })}>전체 보기</button> : undefined}>
+          {filtered && <p className="note">{only.repo}{only.pr ? ` #${only.pr}` : ''} 만 보는 중입니다.{failures.length === 0 && ' 분류 결과가 없습니다.'}</p>}
           <table className="ds-table">
             <thead><tr><th>저장소</th><th>PR</th><th>작업</th><th>원인</th><th>근거</th></tr></thead>
             <tbody>{failures.map((f) => (
               <tr key={f.id}>
-                <td>{f.repo}</td><td>{f.pr_number ?? '—'}</td><td>{f.job_name}</td>
+                <td><button type="button" className="btn-ghost" onClick={() => setOnly({ repo: f.repo, pr: null })}>{f.repo}</button></td>
+                <td>{f.pr_number === null ? '—' : <button type="button" className="btn-ghost" onClick={() => setOnly({ repo: f.repo, pr: f.pr_number })}>#{f.pr_number}</button>} {prUrl(f.repo, f.pr_number) && <a href={prUrl(f.repo, f.pr_number)!} target="_blank" rel="noreferrer">GitHub</a>}</td>
+                <td>{f.job_name}</td>
                 <td>{f.label ?? f.status}{f.human_review_needed ? ' (사람 확인)' : ''}</td><td><code>{f.evidence}</code></td>
               </tr>
             ))}</tbody>
@@ -63,6 +82,8 @@ function SetupPr({ slug, repos }: { slug: string; repos: GithubRepoRow[] }) {
   const [datasets, setDatasets] = useState<DatasetRow[]>([])
   const [policies, setPolicies] = useState<PolicyRow[]>([])
   const [form, setForm] = useState<SetupBody>({ repository_id: repos[0].id, dataset_id: '', policy_id: '', entry: '', confirm_public_cases: false })
+  // 빈 값이면 서버의 승인된 데이터셋, 아니면 `arg init` 의 시작 파일
+  const [task, setTask] = useState('')
   const [preview, setPreview] = useState<SetupPreview | null>(null)
   const [done, setDone] = useState<{ number: number; url: string; created: boolean } | null>(null)
   const [msg, setMsg] = useState('')
@@ -71,24 +92,31 @@ function SetupPr({ slug, repos }: { slug: string; repos: GithubRepoRow[] }) {
     api.policies(slug).then((p) => setPolicies(p.filter((x) => x.thresholds_approved))).catch((e) => setMsg(errText(e)))
   }, [slug])
   const set = (patch: Partial<SetupBody>) => { setForm({ ...form, confirm_public_cases: false, ...patch }); setPreview(null); setDone(null) }
-  const ready = form.dataset_id && form.policy_id && /^[\w.]+:\w+$/.test(form.entry)
+  const ready = (task || (form.dataset_id && form.policy_id)) && /^[\w.]+:\w+$/.test(form.entry)
+  const body = (): SetupBody => (task ? { repository_id: form.repository_id, entry: form.entry, task, confirm_public_cases: form.confirm_public_cases } : form)
   const show = async (e: React.FormEvent) => {
     e.preventDefault()
-    try { setPreview(await api.previewSetupPr(slug, form)); setMsg('') } catch (x) { setMsg(errText(x)) }
+    try { setPreview(await api.previewSetupPr(slug, body())); setMsg('') } catch (x) { setMsg(errText(x)) }
   }
-  const create = async () => { try { setDone(await api.createSetupPr(slug, form)); setMsg('') } catch (x) { setMsg(errText(x)) } }
+  const create = async () => { try { setDone(await api.createSetupPr(slug, body())); setMsg('') } catch (x) { setMsg(errText(x)) } }
   return (
     <Panel title="연결 PR 만들기" id="gh-setup">
       <form className="run-form" onSubmit={show} aria-label="연결 PR">
         <label>저장소 <select aria-label="연결할 저장소" value={form.repository_id} onChange={(e) => set({ repository_id: e.target.value })}>
           {repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}
         </select></label>
+        <label>케이스 <select aria-label="케이스 출처" value={task} onChange={(e) => { setTask(e.target.value); set({}) }}>
+          <option value="">승인된 데이터셋</option>
+          {['classification', 'summary', 'tool-agent'].map((t) => <option key={t} value={t}>시작 파일: {t}</option>)}
+        </select></label>
+        {!task && <>
         <label>데이터셋 <select aria-label="연결 데이터셋" value={form.dataset_id} onChange={(e) => set({ dataset_id: e.target.value })}>
           <option value="">승인된 데이터셋 선택</option>{datasets.map((d) => <option key={d.id} value={d.id}>{d.name}@{d.version}</option>)}
         </select></label>
         <label>정책 <select aria-label="연결 정책" value={form.policy_id} onChange={(e) => set({ policy_id: e.target.value })}>
           <option value="">승인된 정책 선택</option>{policies.map((p) => <option key={p.id} value={p.id}>{p.name} v{p.version}</option>)}
         </select></label>
+        </>}
         <label>진입점 <input aria-label="진입점" value={form.entry} onChange={(e) => set({ entry: e.target.value })} placeholder="예: myapp.classify:run" /></label>
         <button type="submit" disabled={!ready}>미리보기</button>
       </form>

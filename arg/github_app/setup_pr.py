@@ -9,6 +9,8 @@ import re
 import secrets
 from importlib import resources
 
+from .. import init_cmd
+
 WORKFLOW_PATH = ".github/workflows/arg-pr-eval.yml"
 BRANCH_PREFIX = "arg/setup-"
 PERMISSIONS = {"contents": "write", "workflows": "write", "pull_requests": "write", "metadata": "read"}
@@ -45,9 +47,20 @@ def build_files(workflow: str, case_lines: list[str], labels: list[str]) -> dict
             "cases/labels.json": json.dumps(labels, ensure_ascii=False) + "\n"}
 
 
-def pull_body(entry: str, kept: list[str], public: bool) -> str:
-    lines = ["ARG 가 만든 연결 PR 이다. 평가는 이 저장소의 Actions 에서만 실행한다.", "", "## 병합 전에 할 일",
-             "- 저장소 시크릿 `ARG_API_TOKEN` 등록(ARG 웹의 API 키 화면에서 evaluator 권한으로 발급)",
+def starter_files(task: str, entry: str) -> dict[str, str]:
+    """서버 데이터셋·정책 없이 시작하는 저장소용. `arg init` 이 만드는 파일 그대로다."""
+    if not ENTRY.fullmatch(entry):
+        raise SetupError(422, "진입점은 '모듈:함수' 형식이어야 한다")
+    try:
+        return dict(init_cmd.plan(task, entry, None))
+    except init_cmd.InitError as e:
+        raise SetupError(422, str(e)) from None
+
+
+def pull_body(entry: str, kept: list[str], public: bool, starter: bool = False) -> str:
+    first = (["- `cases/` 의 예제 케이스와 정답을 실제 값으로 바꾸기", "- `arg policy approve` 로 `policies/default.yaml` 승인(승인 전 판정은 NOT READY)"]
+             if starter else ["- 저장소 시크릿 `ARG_API_TOKEN` 등록(ARG 웹의 API 키 화면에서 evaluator 권한으로 발급)"])
+    lines = ["ARG 가 만든 연결 PR 이다. 평가는 이 저장소의 Actions 에서만 실행한다.", "", "## 병합 전에 할 일", *first,
              "- 함수가 모델을 부르면 시크릿 `ARG_GATEWAY_KEY` 와 변수 `ARG_GATEWAY_URL` 등록",
              f"- 진입점 `{entry}` 확인. 형식은 `def run(text: str) -> str`", "- 병합 뒤 Rules 에서 `ARG gate` 를 필수 검사로 지정"]
     if public:
@@ -57,11 +70,12 @@ def pull_body(entry: str, kept: list[str], public: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-def create(client, token: str, repo: str, files: dict[str, str], entry: str) -> dict:
+def create(client, token: str, repo: str, files: dict[str, str], entry: str, starter: bool = False) -> dict:
     """PR 을 만든다. 같은 저장소에 열린 연결 PR 이 있으면 그것을 돌려준다."""
     info = client.repository(repo, token)
     for pr in client.open_pulls(repo, token):
-        if pr["head"].startswith(BRANCH_PREFIX):
+        # fork 에서 같은 브랜치 이름으로 연 PR 은 ARG 가 만든 것이 아니다
+        if pr["head"].startswith(BRANCH_PREFIX) and pr["head_repo"] == repo:
             return {"number": pr["number"], "url": pr["url"], "created": False, "kept": []}
     base = info["default_branch"]
     existing = [p for p in files if client.file_exists(repo, p, base, token)]
@@ -73,7 +87,7 @@ def create(client, token: str, repo: str, files: dict[str, str], entry: str) -> 
         for path, content in files.items():
             if path not in existing:
                 client.create_file(repo, path, content, branch, f"chore: add {path} for ARG", token)
-        number, url = client.create_pull(repo, "ARG PR 평가 연결", branch, base, pull_body(entry, existing, not info["private"]), token)
+        number, url = client.create_pull(repo, "ARG PR 평가 연결", branch, base, pull_body(entry, existing, not info["private"], starter), token)
     except Exception:
         client.delete_branch(repo, branch, token)
         raise
