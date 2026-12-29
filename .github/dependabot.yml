@@ -2,13 +2,27 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      actions: { patterns: ["*"] }
   - package-ecosystem: npm
     directory: /frontend
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      frontend: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  # Base images are pinned on purpose (PostgreSQL 17 matches the validated target, Python 3.12 matches CI).
+  # Only patch updates are proposed; a major or minor move is a deliberate change with its own test run.
   - package-ecosystem: docker
     directory: /deploy/docker
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 3
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      base-images: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
