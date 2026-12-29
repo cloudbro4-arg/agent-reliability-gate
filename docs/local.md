@@ -1,6 +1,6 @@
 # 로컬 Kubernetes 배포 가이드
 
-> **상태: ✅ 검증 완료(macOS Apple Silicon).** `scripts/install_local.sh` 로 빈 상태에서 k3d 에 설치하고 HTTP 로그인·비밀번호 변경·프로젝트 생성, 재실행 뒤 데이터·비밀값 유지를 확인했다(2026-12-29, OrbStack Docker + k3d v5.9.0). Linux 실기 실행은 아직 확인하지 않았다. **로컬이 ARG의 기본(local-first) 배포 대상이며, 클라우드 provider는 같은 절차를 각 환경에서 밟는 것이다.**
+> **상태: ✅ 검증 완료(macOS Apple Silicon).** `scripts/install_local.sh` 로 빈 상태에서 k3d 에 설치하고 HTTP 로그인·비밀번호 변경·프로젝트 생성, 재실행 뒤 데이터·비밀값 유지를 확인했다(2026-12-29, OrbStack Docker + k3d v5.9.0). Linux 는 새 Ubuntu 24.04(amd64, 2 vCPU·8 GB) 에서 같은 스크립트로 설치하고, 웹 API 로 Upstage 키 등록 → 모델 반영 → 평가 실행 성공까지 확인했다(2026-12-29). 화면 클릭 확인은 macOS 만 했다. **로컬이 ARG의 기본(local-first) 배포 대상이며, 클라우드 provider는 같은 절차를 각 환경에서 밟는 것이다.**
 
 이 문서는 개발자 소유 로컬 Kubernetes(k3d, kind, minikube, OrbStack 등)에 ARG를 배포하는 방법이다. 코드를 몰라도 되는 **체험**은 배포가 아니라 [demo.md](demo.md)를 보라 — 그건 단일 컨테이너 데모다. 이 문서는 실제 Helm 배포 경로의 로컬 버전이다.
 
@@ -22,7 +22,7 @@ scripts/install_local.sh
 - **안전 장치**: 컨텍스트 `k3d-arg-local` 만 명시해 쓰고 현재 kubectl 컨텍스트는 바꾸지 않는다. Docker 나 API 서버가 이 컴퓨터가 아니면 멈춘다.
 - **비밀값**: `~/.arg-local/`(본인만 읽음)에 DB 비밀번호와 API 관리자 토큰을 둔다. 화면에 값을 찍지 않는다. 클러스터에는 토큰 해시만 저장한다.
 - **삭제(데이터까지)**: `k3d cluster delete arg-local && rm -rf ~/.arg-local`
-- **모델 평가**를 돌리려면 게이트웨이 키 Secret `arg-eval/arg-eval-model-key` 를 따로 만든다([core 런북](runbook.md)). 설치와 로그인에는 필요 없다.
+- **모델 평가**: 모델 게이트웨이(LiteLLM)를 함께 올리고 평가용 키까지 만든다. 웹 '모델 설정'에 제공사 키를 넣고 모델을 게이트웨이에 반영하면 실행할 수 있다([model-gateway.md](model-gateway.md)). `salt-key`(Secret `arg/arg-litellm`)를 잃으면 저장한 제공사 키를 복호화할 수 없다. 게이트웨이가 필요 없으면 `ENABLE_GATEWAY=0`(메모리 약 1GB 절약).
 
 설치 후 **처음 뭘 해야 하는지**는 [getting-started.md](getting-started.md)를 보세요. 예시 데이터 한 바퀴(모델 호출 없음):
 ```sh
