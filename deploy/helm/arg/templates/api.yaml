@@ -30,6 +30,9 @@ spec:
       {{- include "arg.pullSecrets" . | nindent 6 }}
       securityContext:
         {{- include "arg.podSecurity" . | nindent 8 }}
+        {{- if .Values.api.githubApp.enabled }}
+        fsGroup: 10001            # 비공개 키 Secret(0440)을 비루트(uid 10001) API 가 읽는다. 켜지 않으면 기본값 그대로
+        {{- end }}
       containers:
         - name: api
           image: {{ include "arg.image" (dict "img" .Values.image.api "root" .) | quote }}
@@ -228,7 +231,7 @@ spec:
         - name: github-app
           secret:
             secretName: {{ .Values.api.githubApp.secretName }}
-            defaultMode: 0400
+            defaultMode: 0440
             items:
               - key: private-key.pem
                 path: private-key.pem
