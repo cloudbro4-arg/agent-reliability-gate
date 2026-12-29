@@ -14,7 +14,7 @@ rules:
   - {metric: tool_call_compliance, min_value: 1.0, required: true}
   - {metric: tokens, max_increase_pct: 50, severity: warn, optional: true, when_missing: warn}
   - {metric: cost, max_increase_pct: 50, severity: warn, optional: true, when_missing: warn}
-small_drop: {enabled: true, metrics: [correctness, correctness_macro], confidence: 0.95, resamples: 2000, seed: 11, min_cases: 30, min_label_cases: 10, always_fail_drop_pp: 10.0}
+small_drop: {enabled: true, metrics: [correctness, correctness_macro], confidence: 0.95, resamples: 2000, seed: 11, min_cases: 30, min_label_cases: 10, always_fail_drop_pp: 10.0, label_wipeout_cases: 2}
 # 실행 1회의 토큰 상한. 가격을 몰라도 동작한다. 함수가 토큰을 보고하지 않으면 not_ready 가 된다.
 # budget:
 #   max_run_tokens: 200000

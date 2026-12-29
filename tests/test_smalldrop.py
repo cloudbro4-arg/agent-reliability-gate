@@ -130,6 +130,31 @@ def test_macro_drop_confirmed_by_large_labels_stays_fail():
     assert rs["metric.correctness_macro"]["severity"] == "fail" and dec == "fail"
 
 
+def small_label(n_cases, base=1.0, head=0.0):
+    """큰 라벨 두 개는 변화 없음, 작은 라벨 하나의 케이스 n_cases 건이 base -> head 로 바뀐다."""
+    return [("big1", 1.0, 1.0)] * 24 + [("big2", 1.0, 1.0)] * 23 + [("rare", base, head)] * n_cases
+
+
+def macro_only(cases):
+    res = make_res(cases)
+    res["comparison"]["delta"][0]["within_noise"] = True
+    return reasons(res)
+
+
+def test_small_label_wiped_out_fails():
+    """#506 실측: 3건짜리 라벨에서 맞던 2건이 반복 전부 오답이 됐는데(1건은 원래 오답) warn 에 그쳐 병합이 가능했다."""
+    dec, rs = macro_only(small_label(2) + [("rare", 0.0, 0.0)])
+    assert dec == "fail"
+    assert rs["metric.correctness_macro"]["severity"] == "fail" and "rare" in rs["metric.correctness_macro"]["message"]
+
+
+def test_small_label_partly_broken_or_too_little_evidence_stays_warn():
+    assert macro_only(small_label(1) + [("rare", 0.0, 0.0)] * 2)[0] == "warn"       # 맞던 케이스가 1건뿐
+    assert macro_only(small_label(3, head=1 / 3))[0] == "warn"                      # 반복 중 일부는 맞았다(흔들림일 수 있음)
+    assert macro_only(small_label(3, base=2 / 3))[0] == "warn"                      # 원래도 흔들리던 케이스
+    assert macro_only(small_label(2) + [("rare", 1.0, 1.0)])[0] == "warn"           # 라벨에 맞는 케이스가 남아 있다
+
+
 def test_inconsistent_case_data_falls_back_to_old_rule():
     res = make_res(spread(0, 0), change=-6.0, macro=False)    # 요약은 -6%p 인데 케이스별 자료는 변화 없음
     dec, rs = reasons(res)
