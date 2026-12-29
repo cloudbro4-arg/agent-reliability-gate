@@ -31,7 +31,7 @@ def workflow_text(origin: str, project: str, dataset_id: str, policy_id: str, en
     if not ENTRY.fullmatch(entry):
         raise SetupError(422, "진입점은 '모듈:함수' 형식이어야 한다")
     text = resources.files("arg.starter").joinpath("common/workflow.yml").read_text(encoding="utf-8")
-    text = text.replace("@v0.1.2", f"@v{version}")
+    text = re.sub(r"@v\d+\.\d+\.\d+", lambda _m: f"@v{version}", text)
     replacements = {"ENTRY: myapp.classify:run": f"ENTRY: {entry}", 'NOT_APPLICABLE: ""': f'NOT_APPLICABLE: "{not_applicable}"'}
     for name, value in (("ARG_API_URL", origin), ("ARG_PROJECT", project), ("ARG_DATASET_ID", dataset_id), ("ARG_POLICY_ID", policy_id)):
         replacements[f"{name}: ${{{{ vars.{name} }}}}"] = f"{name}: ${{{{ vars.{name} || '{value}' }}}}"
