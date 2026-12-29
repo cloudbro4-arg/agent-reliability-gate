@@ -13,12 +13,15 @@
 | correctness | 신뢰구간이 0 을 포함 | **warn** |
 | correctness | 하락폭이 `always_fail_drop_pp`(기본 10%p) 이상 | 신뢰구간과 무관하게 fail |
 | correctness_macro | 케이스가 `min_label_cases`(기본 10)건 이상인 라벨만으로 다시 평균내도 한도 초과 | fail 유지 |
-| correctness_macro | 위 라벨만 보면 한도 이내(소표본 라벨이 좌우한 값) | **warn** |
+| correctness_macro | 어떤 라벨에 정답이 하나도 안 남았고, 모든 반복에서 맞던 케이스가 `label_wipeout_cases`(기본 2)건 이상 | 건수가 적어도 fail |
+| correctness_macro | 그 밖에 위 라벨만 보면 한도 이내(소표본 라벨이 좌우한 값) | **warn** |
 
 판단하지 않고 기존 규칙(fail)을 그대로 쓰는 경우: `small_drop.enabled: false`/키 없음, 케이스별 자료(`cases_diff`)가 없음, 짝지은 케이스가 `min_cases`(기본 30) 미만,
 케이스별 자료에서 다시 구한 변화량이 요약 지표와 1%p 넘게 다름(옛 결과·요약만 있는 입력). 승인 전 정책은 여전히 `not_ready`다.
 
-설정은 모두 정책 파일에서 바꾼다: `enabled, metrics, confidence, resamples, seed, min_cases, min_label_cases, always_fail_drop_pp`. 같은 입력과 `seed` 면 같은 판정이다.
+설정은 모두 정책 파일에서 바꾼다: `enabled, metrics, confidence, resamples, seed, min_cases, min_label_cases, always_fail_drop_pp, label_wipeout_cases`. 같은 입력과 `seed` 면 같은 판정이다.
+
+라벨 붕괴 규칙은 라벨 평균 규칙이 위반됐을 때만 본다. 라벨이 아주 많아 라벨 하나가 무너져도 평균 하락이 한도 이내면 걸리지 않는다. 맞던 케이스가 1건뿐인 라벨은 계속 warn 이다(드문 라벨이 중요하면 케이스를 2건 이상 넣는다).
 
 ## 데이터 형식
 결과 JSON 의 케이스에 선택 필드 `category`(정답 라벨)가 생겼다(어댑터가 채움). 없으면 라벨별 판단은 하지 않는다. 비교 결과 `cases_diff` 에도 `category` 가 실린다.

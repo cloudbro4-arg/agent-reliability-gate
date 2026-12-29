@@ -76,7 +76,7 @@
 5. **변화량 규칙은 흔들림 범위 안이면 무시**합니다. 품질 지표의 허용 오차는 `max(반복 편차의 2배, 케이스 1건 분량)` 이라 케이스가 24건이면 약 4.2%p 이내의 하락은 `max_drop_pp: 3.0` 이어도, **safety 의 `0.0` 이어도** 위반으로 보지 않습니다. 임계값을 정할 때 이 바닥을 알고 정해야 합니다. 단 correctness 는 반복이 2회 이상이고 바뀐 케이스가 모두 반복마다 같은 결과면 1건 하한을 쓰지 않습니다(흔들림이 아니라 일관된 변화, 시나리오 s12·[policy-calibration.md](policy-calibration.md) 8절). 이때 나빠진 케이스가 정책 `sample_size.min_worse_cases` 보다 적으면 근거 부족(`inconclusive`)으로 정책이 정한 동작을 냅니다. 운영 지표(지연·비용·토큰)는 상대 2σ 만 쓰고 1건 하한이 없습니다.
    - **작은 하락 보정**(`small_drop`, [small-drop.md](small-drop.md)): correctness·correctness_macro 의 fail 위반만 다시 봅니다.
      - correctness: 하락이 10%p(`always_fail_drop_pp`) 이상이면 fail 유지. 그보다 작으면 짝지은 부트스트랩 95% 신뢰구간 상한이 0 미만일 때만 fail, 0 을 포함하면 warn.
-     - correctness_macro: 부트스트랩이 아니라 케이스가 10건(`min_label_cases`) 이상인 라벨만으로 다시 평균내 한도를 넘을 때만 fail, 아니면 warn.
+     - correctness_macro: 부트스트랩이 아니라 케이스가 10건(`min_label_cases`) 이상인 라벨만으로 다시 평균내 한도를 넘을 때 fail, 아니면 warn. 단 라벨에 정답이 하나도 안 남고 늘 맞던 케이스가 2건(`label_wipeout_cases`) 이상이면 건수가 적어도 fail.
      - 짝지은 케이스가 30건(`min_cases`) 미만이면 보정하지 않고 fail 그대로입니다. 기본 정책이 승인한 데이터셋(`b662e7362df3b6b8`, 150건)은 보정 대상이고, 24건짜리 데이터셋(예: `data/ci/ci_failure_cases.jsonl`)으로 돌린 비교는 보정되지 않습니다.
 6. **승인 전에도 지표 임계값 위반은 차단합니다**(2026-11-18 변경, [결정 기록](decisions/2026-11-18-enforce-drops-before-approval.md)): 승인 전이어도 하락이 fail 규칙을 넘으면 결정은 `fail` 이고, 승인되지 않았다는 사유(`approval.*`, `not_ready`)가 함께 남습니다. 위반이 없으면 `not_ready` 입니다(승인은 `pass` 를 내는 데만 필요). 예전에 저장된 결정에는 `enforced: false` 사유가 남아 있을 수 있습니다.
 
