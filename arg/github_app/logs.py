@@ -26,12 +26,13 @@ MAX_LINES = 200
 
 
 def mask(text: str) -> str:
-    """먼저 여기 패턴(특히 여러 줄 비공개 키 블록)을 적용하고, 그 뒤에 기존 `checklist.mask` 를 적용한다.
+    """먼저 여기 패턴(특히 여러 줄 비공개 키 블록)을 적용하고, 그 뒤에 `checklist.mask_text` 를 적용한다.
+    `checklist.mask` 를 쓰면 안 된다: 체크리스트 근거용이라 160자에서 잘라 실패 로그가 러너 머리말만 남는다(실제 설치에서 확인한 결함).
     순서가 중요하다: 기존 마스커가 PEM 헤더를 먼저 바꾸면 블록 패턴이 맞지 않아 키 본문이 남는다(시험으로 확인한 결함)."""
     out = text
     for rx in EXTRA_SECRETS:
         out = rx.sub(MASK, out)
-    return checklist.mask(out)
+    return checklist.mask_text(out)
 
 
 def clean(text: str) -> str:
