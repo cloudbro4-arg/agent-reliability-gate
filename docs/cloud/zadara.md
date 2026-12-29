@@ -263,7 +263,7 @@ python3 scripts/e2e.py --api http://127.0.0.1:18000   # 38/38 통과 기대(결�
 
 1. 모델 키 Secret(값은 표준 입력으로만, 셸 기록·인자에 남기지 않는다): `kubectl -n arg-eval apply -f -` 로 `arg-eval-model-key`(키 `key`).
 2. 게이트웨이 주소: `helm upgrade … --set api.upstream.litellmBaseUrl=<OpenAI 호환 주소>`(예: `https://api.upstage.ai`). 평가 Job 의 공인 443 egress 는 NetworkPolicy 가 이미 허용한다.
-3. Job 토큰 주체(`arg-eval-job-token`, 운영에서는 `alice`)를 프로젝트의 evaluator 로 넣는다.
+3. Job 토큰 주체(`arg-eval-job-token`, 운영에서는 `alice`)를 프로젝트의 evaluator 로 넣는다. `api.evalJobSubject` 에 이 주체를 두면 새 프로젝트에는 만들 때 자동으로 등록된다(기존 프로젝트는 직접 넣는다).
 4. 데이터셋은 외부 `source_uri` 없이 아이템으로 올려도 된다(`PUT …/datasets/{id}/items/{key}`, `meta.position` 으로 순서). Job 이 `export.jsonl` 을 읽고 지문을 확인한다.
 5. 웹 '실행' 탭 → '새 실행'. 기본 판정은 없음이라 판정이 있는 결과와 비교하려면 판정 모델을 같은 값으로 준다.
 

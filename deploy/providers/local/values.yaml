@@ -11,6 +11,7 @@ image:
   eval: { repository: arg-eval, tag: dev }
 api:
   executor: k8s
+  evalJobSubject: alice   # docs/local.md 의 Job 토큰(make_dev_tokens.py 의 evaluator)
   insecureCookies: true   # 로컬 http 전용. 없으면 브라우저가 로그인 쿠키를 저장하지 않는다(운영 금지)
 web:
   proxyApi: true          # 웹 주소 하나로 로그인·API 를 쓴다(port-forward svc/arg-web 만 있으면 된다)

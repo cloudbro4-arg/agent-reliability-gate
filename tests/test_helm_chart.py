@@ -826,3 +826,13 @@ def test_gateway_exposes_only_model_call_paths_and_keeps_the_master_key_in_the_a
                for e in c.get("env", []) if (e.get("valueFrom") or {}).get("secretKeyRef", {}).get("key") == "master-key"}
     assert holders == {"arg-api", "arg-litellm"}
 
+
+
+def test_api_is_told_which_subject_the_eval_job_uses():
+    """웹에서 만든 프로젝트에 평가 Job 주체를 넣으려면 API 가 그 이름을 알아야 한다(#505)."""
+    def env(values):
+        api = next(d for d in docs(values=values) if d["kind"] == "Deployment" and d["metadata"]["name"] == "arg-api")
+        return {e["name"]: e.get("value") for e in api["spec"]["template"]["spec"]["containers"][0]["env"]}
+
+    assert env(PROD)["ARG_EVAL_JOB_SUBJECT"] == "arg-eval-job"
+    assert env(ROOT / "deploy/providers/local/values.yaml")["ARG_EVAL_JOB_SUBJECT"] == "alice"   # make_dev_tokens.py 의 evaluator

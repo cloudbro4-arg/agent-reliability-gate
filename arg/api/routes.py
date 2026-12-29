@@ -153,6 +153,11 @@ def create_project(body: ProjectIn, principal=Depends(get_principal), db: Sessio
     db.flush()
     db.add(Member(project_id=p.id, subject=principal.subject, role=Role.admin))
     audit.record(db, principal.subject, "project.create", "project", p.id, p.id, {"slug": p.slug})
+    # 클러스터 평가 Job 은 자기 토큰으로 데이터셋을 읽고 결과를 올린다. 멤버가 아니면 웹에서 요청한 실행이 모두 403 이다(#505)
+    job = os.environ.get("ARG_EVAL_JOB_SUBJECT", "").strip()
+    if job and job != principal.subject:
+        db.add(Member(project_id=p.id, subject=job, role=Role.evaluator))
+        audit.record(db, principal.subject, "member.set", "member", job, p.id, {"role": Role.evaluator.value})
     db.commit()
     return project_out(p)
 
