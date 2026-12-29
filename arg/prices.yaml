@@ -11,6 +11,12 @@ models:
     source: https://www.upstage.ai/pricing
     checked: "2026-11-16"
     note: list price from 2026-10-20 (launch discounts before that)
+  solar-mini-4-5:
+    input_per_1m: 0.10
+    output_per_1m: 0.40
+    source: https://www.upstage.ai/pricing
+    checked: "2026-12-29"
+    note: list price; a lower launch discount applies until 2027-01-07
   solar-mini4:
     input_per_1m: 0.10
     output_per_1m: 0.40
