@@ -18,7 +18,7 @@ RUN set -eu; \
     sed -i "s#__ARG_API_ORIGIN__#${o:+ $o}#" /w/nginx.conf; \
     ! grep -q __ARG_API_ORIGIN__ /w/nginx.conf
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # The upstream tag lags behind Alpine security releases (e.g. brotli-libs CRITICAL in 1.2.0-r0, #152).
 # Apply OS security updates at build time, then drop back to the image's unprivileged user.
 USER root
