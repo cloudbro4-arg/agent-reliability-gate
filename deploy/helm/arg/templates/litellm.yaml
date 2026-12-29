@@ -259,6 +259,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: arg-migrate
+        arg/job: litellm-db
         {{- include "arg.labels" . | nindent 8 }}
     spec:
       restartPolicy: OnFailure
@@ -284,5 +285,29 @@ spec:
                 secretKeyRef: { name: {{ $g.database.urlSecret.name }}, key: {{ $g.database.passwordKey }} }
           securityContext:
             {{- include "arg.containerSecurity" . | nindent 12 }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# 위 Job 은 일반 리소스다. arg-migrate 정책은 pre-hook 이라 남지 않으므로 DNS 와 DB 로 나가는 길을 따로 연다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: arg-litellm-db
+  labels:
+    {{- include "arg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      arg/job: litellm-db
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    {{- include "arg.dbEgress" . | nindent 4 }}
+{{- end }}
 {{- end }}
 {{- end }}
