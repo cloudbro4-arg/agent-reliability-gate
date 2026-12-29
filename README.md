@@ -27,7 +27,6 @@ arg compare tests/fixtures/base.json tests/fixtures/head.json --out-dir out --na
 arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률이 16.7%p 떨어져 FAIL(종료 코드 1)
 ```
 
-내 에이전트를 평가하는 방법과 실데이터 검증 결과는 [final-validation-and-usage.md](docs/final-validation-and-usage.md) 에 있습니다.
 
 ## 구성
 

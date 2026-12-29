@@ -1,6 +1,6 @@
 """시나리오 형식으로 표현할 수 없는 칸을 실제 명령 경로(`arg compare` -> `arg gate`)로 확인한다. 모델 호출 없음.
 
-칸 번호는 docs/measurements/2026-12-21-scenario-gap-table.md 를 따른다. 같은 두 결과에서 한 가지만 바꿔, 그 한 가지가 결정을 바꾸는지 본다.
+같은 두 결과에서 한 가지만 바꿔, 그 한 가지가 결정을 바꾸는지 본다.
 """
 import copy
 import json
