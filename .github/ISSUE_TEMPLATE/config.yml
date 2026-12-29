@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 보안 취약점 신고 (비공개)
+    url: https://github.com/cloudbro4-arg/agent-reliability-gate/security/advisories/new
+    about: 취약점 내용은 공개 이슈에 올리지 말고 여기로 보내 주세요.
+  - name: 처음 쓰는 방법
+    url: https://github.com/cloudbro4-arg/agent-reliability-gate/blob/main/docs/quickstart-cli.md
+    about: 1분 안에 CLI 로 비교·판정해 보는 안내입니다.

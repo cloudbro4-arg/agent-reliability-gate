@@ -2,6 +2,8 @@
 
 ARG is licensed under [Apache-2.0](LICENSE). By sending a pull request you agree that your contribution is licensed under the same terms (section 5 of the license).
 
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Setup
 ```bash
 python -m venv .venv
