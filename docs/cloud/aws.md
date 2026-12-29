@@ -4,7 +4,7 @@
 
 [`deploy/providers/aws/single-server.yaml`](../../deploy/providers/aws/single-server.yaml) 은 EC2 1대를 만들고 그 안에서 [install_server.sh](../../scripts/install_server.sh) 를 실행해 HTTPS 콘솔까지 띄우는 CloudFormation 템플릿이다.
 
-> **확인한 범위**: 템플릿은 `cfn-lint` 검사만 통과했고 **AWS 에서 실제로 띄워 본 적이 없다.** 설치 스크립트의 확인 범위는 [quickstart.md](quickstart.md) 에 있다.
+> **확인한 범위(2026-12-29, 서울 리전, t3.medium)**: `KeyName`(SSH) 방식으로 스택 생성, Let's Encrypt HTTPS, `/readyz`, 토큰 없는 API 401, 게이트웨이를 켠 뒤 외부에서 실제 Upstage 호출·예산 초과 거절·관리 경로 404, 스택 삭제를 확인했다. **IAM 역할을 만드는 기본(Session Manager) 방식은 확인하지 않았다**(시험 계정에 `iam:CreateRole` 권한이 없었다).
 > **체험·검증용이다.** DB 가 인스턴스 디스크에 있어 스택을 지우면 데이터도 지워진다. 비용은 [AWS Pricing Calculator](https://calculator.aws/) 로 확인한다(EC2 `t3.medium`, EBS 40 GB, 공인 IPv4).
 
 ```sh
@@ -19,6 +19,7 @@ aws cloudformation describe-stacks --stack-name arg --query 'Stacks[0].Outputs' 
 - 콘솔에서 하려면: CloudFormation → 스택 생성 → 이 파일 업로드 → VPC 와 서브넷 선택.
 - `deploy` 는 설치가 끝나야 성공한다. 주소(`Url`)와 서버 접속 명령(`Connect`)이 출력에 나온다.
 - SSH 포트는 열지 않는다. Session Manager 로 접속해 `AdminPassword` 출력의 명령을 실행하면 임시 비밀번호가 나온다(로컬에 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) 이 필요하다. 콘솔의 EC2 → 연결 → Session Manager 도 된다).
+- IAM 역할을 만들 권한이 없으면(`iam:CreateRole` 거부) `KeyName=<키 페어> SshCidr=<내 IP>/32` 를 더한다. 역할을 만들지 않고 SSH 로 접속하며 `--capabilities` 는 필요 없다.
 - 도메인을 쓰려면 `DomainName=arg.example.com` 을 주고, 출력의 `Address` 로 A 레코드를 만든다. 비우면 `<주소>.nip.io`.
 - 콘솔을 내 IP 에서만 열려면 `WebCidr=<내 IP>/32`. 80 포트는 인증서 발급 때문에 전체에 열린다.
 - 실패하면 서버의 `/var/log/cloud-init-output.log` 를 본다. 지우기: `aws cloudformation delete-stack --stack-name arg`.
