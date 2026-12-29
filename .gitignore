@@ -81,3 +81,4 @@ id_ed25519*
 terraform.tfvars
 *.auto.tfvars
 .aws/
+scenarios/

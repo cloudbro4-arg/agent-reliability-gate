@@ -68,7 +68,7 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE). 상업적 사용·수정·재배포가 가능합니다(라이선스와 저작권 고지를 유지해야 하고, 보증은 없습니다). `data/ci/real/` 의 로그 발췌(`scenarios/s30`~`s32` 의 인용 포함)는 LogChunks(CC BY 4.0)이며 [NOTICE](NOTICE) 를 따릅니다. 함께 설치해 쓰는 upstream 구성요소(LiteLLM·Langfuse 등)는 각자의 라이선스를 따릅니다.
+[Apache License 2.0](LICENSE). 상업적 사용·수정·재배포가 가능합니다(라이선스와 저작권 고지를 유지해야 하고, 보증은 없습니다). `data/ci/real/` 의 로그 발췌는 LogChunks(CC BY 4.0)이며 [NOTICE](NOTICE) 를 따릅니다. 함께 설치해 쓰는 upstream 구성요소(LiteLLM·Langfuse 등)는 각자의 라이선스를 따릅니다.
 
 ## 저장소 구성
 
