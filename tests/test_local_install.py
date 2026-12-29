@@ -16,10 +16,9 @@ echo "kubectl $*" >> "$FAKE_LOG"
 case "$*" in
   *"config view"*) printf %s "${FAKE_SERVER:-https://0.0.0.0:51234}" ;;
   *"get nodes"*) echo "n1 Ready" ;;
-  *"get secret arg-api-tokens"*) [ -f "$FAKE_DIR/tokens" ] ;;
-  *"get secret arg-eval-job-token"*) [ -f "$FAKE_DIR/jobtoken" ] ;;
-  *"create secret generic arg-api-tokens"*) cat > "$FAKE_DIR/tokens" ;;
-  *"create secret generic arg-eval-job-token"*) cat > "$FAKE_DIR/jobtoken" ;;
+  *"get secret "*) a="$*"; name=${a##*get secret }; [ -f "$FAKE_DIR/s-${name%% *}" ] ;;
+  *"create secret generic "*) a="$*"; name=${a##*create secret generic }; cat > "$FAKE_DIR/s-${name%% *}" ;;
+  *"exec deployment/arg-api"*) printf sk-fake-eval-key ;;
   *"create namespace"*) echo "kind: Namespace" ;;
   *"apply -f -"*) cat >/dev/null ;;
 esac
@@ -70,7 +69,7 @@ def test_install_then_rerun_keeps_secrets_and_prints_none(tmp_path):
     assert first.returncode == 0, first.stderr
     pw, admin = tmp_path / ".arg-local" / "db-password", tmp_path / ".arg-local" / "admin-token"
     assert stat.S_IMODE(pw.stat().st_mode) == 0o600 and stat.S_IMODE(admin.stat().st_mode) == 0o600
-    before = (pw.read_text(), admin.read_text(), (tmp_path / "tokens").read_text(), (tmp_path / "jobtoken").read_text())
+    before = (pw.read_text(), admin.read_text(), (tmp_path / "s-arg-api-tokens").read_text(), (tmp_path / "s-arg-eval-job-token").read_text())
     assert before[1].strip() not in before[2]   # 클러스터에는 해시만
     out = first.stdout + first.stderr
     for secret in (before[0], before[1], before[3]):
@@ -79,7 +78,7 @@ def test_install_then_rerun_keeps_secrets_and_prints_none(tmp_path):
 
     second = run(tmp_path)
     assert second.returncode == 0, second.stderr
-    assert (pw.read_text(), admin.read_text(), (tmp_path / "tokens").read_text(), (tmp_path / "jobtoken").read_text()) == before
+    assert (pw.read_text(), admin.read_text(), (tmp_path / "s-arg-api-tokens").read_text(), (tmp_path / "s-arg-eval-job-token").read_text()) == before
     log = calls(tmp_path)
     assert log.count("k3d cluster create") == 1 and log.count("create secret generic arg-api-tokens") == 1
     assert log.count("upgrade --install arg ") == 2
@@ -135,6 +134,30 @@ def test_cluster_made_without_a_port_mapping_gets_a_port_forward_hint(tmp_path):
 def test_bad_port_is_rejected(tmp_path, port):
     r = run(tmp_path, PORT=port)
     assert r.returncode != 0 and not (tmp_path / "calls").exists()
+
+
+def test_gateway_is_on_by_default_so_the_web_can_run_evaluations(tmp_path):
+    """게이트웨이가 없으면 설치 직후 웹에서 제공사 키를 넣을 곳도, 평가가 부를 모델 주소도 없다."""
+    first = run(tmp_path)
+    assert first.returncode == 0, first.stderr
+    names = ("arg-litellm", "arg-litellm-db", "arg-secret-keys", "arg-eval-model-key")
+    made = {n: (tmp_path / f"s-{n}").read_text() for n in names}
+    for value in made.values():
+        for line in value.splitlines():
+            secret = line.split("=", 1)[1] if line.startswith(("master-key=", "salt-key=", "password=", "url=")) else line
+            assert secret and secret not in first.stdout + first.stderr
+    assert run(tmp_path).returncode == 0
+    assert {n: (tmp_path / f"s-{n}").read_text() for n in names} == made      # 재실행에도 그대로
+    log = calls(tmp_path)
+    assert "gateway.litellm.enabled=true" in log and "gateway.litellm.database.enabled=true" in log
+    assert "gateway.litellm.models=[]" in log and "sk-fake-eval-key" not in log
+    assert "AI 키" in first.stdout
+
+
+def test_gateway_can_be_turned_off(tmp_path):
+    r = run(tmp_path, ENABLE_GATEWAY="0")
+    assert r.returncode == 0, r.stderr
+    assert "gateway.litellm" not in calls(tmp_path) and not (tmp_path / "s-arg-litellm").exists()
 
 
 def test_local_guide_uses_the_script():
