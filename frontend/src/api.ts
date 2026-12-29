@@ -24,7 +24,7 @@ export interface TrendPoint {
 }
 export interface GithubRepoRow { id: string; full_name: string; private: boolean; active: boolean; project: string | null; setup_pr_number: number | null }
 export interface FailureRow { id: string; repo: string; pr_number: number | null; job_name: string; label: string | null; status: string; evidence: string; human_review_needed: boolean; created_at: string | null }
-export interface SetupBody { repository_id: string; dataset_id: string; policy_id: string; entry: string; confirm_public_cases: boolean }
+export interface SetupBody { repository_id: string; dataset_id?: string; policy_id?: string; task?: string; entry: string; confirm_public_cases: boolean }
 export interface SetupPreview { repo: string; public: boolean; files: { path: string; content: string; truncated: boolean }[] }
 export interface PromptRow { id: string; name: string; version: number; body: string }
 export interface PolicyRow {
@@ -251,7 +251,10 @@ export const api = {
   githubRepositories: () => call<{ configured: boolean; repositories: GithubRepoRow[] }>('GET', '/github/repositories'),
   linkRepository: (id: string, project: string | null) => call<GithubRepoRow>('PUT', `/github/repositories/${id}/project`, { project }),
   syncRepositories: () => call<{ count: number; errors: string[] }>('POST', '/github/repositories/sync'),
-  githubFailures: (s: string) => call<FailureRow[]>('GET', `${p(s)}/github/failures`),
+  githubFailures: (s: string, repo = '', pr: number | null = null) => {
+    const q = new URLSearchParams({ ...(repo ? { repo } : {}), ...(pr ? { pr: String(pr) } : {}) }).toString()
+    return call<FailureRow[]>('GET', `${p(s)}/github/failures${q ? `?${q}` : ''}`)
+  },
   previewSetupPr: (s: string, body: SetupBody) => call<SetupPreview>('POST', `${p(s)}/github/setup-pr/preview`, body),
   createSetupPr: (s: string, body: SetupBody) => call<{ number: number; url: string; created: boolean }>('POST', `${p(s)}/github/setup-pr`, body),
   prompts: (s: string) => call<PromptRow[]>('GET', `${p(s)}/prompts`),

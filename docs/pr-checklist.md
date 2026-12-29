@@ -129,7 +129,7 @@ items:
 `arg pr-check --llm` 과 같은 판정 경로(`arg.checklist.make_judge`)로 라벨 붙은 diff 36건을 3회씩 물었다. **pr-check 자체는 항목마다 1번만 호출한다.** 그래서 아래 표에는 1회 호출 기준(108호출을 각각 한 번의 판정으로 셈)과 3회 다수결 기준을 함께 싣는다. pr-check 의 실제 성능은 1회 호출 열이다.
 
 - 코퍼스: `data/checklist/llm_item_corpus.jsonl`(만드는 스크립트 `scripts/build_llm_item_corpus.py`). 항목마다 YES 6건, NO 6건이다. NO 18건 중 9건이 **어려운 음성**이다(보안 5, 코드 2, 프롬프트 계약 2). 얼핏 위험해 보이지만 헝크 안에 가드가 보이는 경우다(파라미터 바인딩, 검증된 argv, `int()` 변환, 환경 변수로 옮긴 키, `safe_load`).
-- 측정: `PYTHONPATH=. python scripts/measure_llm_items.py --model solar-pro4 --out …`. 스크립트 출력(호출별 판정과 이유 줄 포함, `undecided_cases` 를 추가하기 전 버전이라 그 키는 없다. 이번 실행은 해석 실패 0건이라 값은 0)을 모델별로 그대로 `data/checklist/llm_item_results_2026-11-16/` 에 넣었다.
+- 측정: `PYTHONPATH=. python scripts/measure_llm_items.py --model solar-pro4 --out …`.
 
 | 항목 | 모델 | 표본(YES/NO) | 정밀도(1회 호출) | 재현율(1회 호출) | 정밀도(3회 다수결) | 재현율(3회 다수결) | 반복마다 갈린 케이스 |
 |---|---|---|---:|---:|---:|---:|---:|
