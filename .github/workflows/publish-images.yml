@@ -134,7 +134,7 @@ jobs:
         run: |
           mkdir -p digests
           echo -n "${DIGEST}" > "digests/${{ matrix.image }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.image }}
           path: digests/${{ matrix.image }}
