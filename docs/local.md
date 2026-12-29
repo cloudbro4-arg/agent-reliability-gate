@@ -22,7 +22,7 @@ scripts/install_local.sh
 - **안전 장치**: 컨텍스트 `k3d-arg-local` 만 명시해 쓰고 현재 kubectl 컨텍스트는 바꾸지 않는다. Docker 나 API 서버가 이 컴퓨터가 아니면 멈춘다.
 - **비밀값**: `~/.arg-local/`(본인만 읽음)에 DB 비밀번호와 API 관리자 토큰을 둔다. 화면에 값을 찍지 않는다. 클러스터에는 토큰 해시만 저장한다.
 - **삭제(데이터까지)**: `k3d cluster delete arg-local && rm -rf ~/.arg-local`
-- **모델 평가**를 돌리려면 게이트웨이 키 Secret `arg-eval/arg-eval-model-key` 를 따로 만든다([core 런북](runbook.md)). 설치와 로그인에는 필요 없다.
+- **모델 평가**: 모델 게이트웨이(LiteLLM)를 함께 올리고 평가용 키까지 만든다. 웹 '모델 설정'에 제공사 키를 넣고 모델을 게이트웨이에 반영하면 실행할 수 있다([model-gateway.md](model-gateway.md)). `salt-key`(Secret `arg/arg-litellm`)를 잃으면 저장한 제공사 키를 복호화할 수 없다. 게이트웨이가 필요 없으면 `ENABLE_GATEWAY=0`(메모리 약 1GB 절약).
 
 설치 후 **처음 뭘 해야 하는지**는 [getting-started.md](getting-started.md)를 보세요. 예시 데이터 한 바퀴(모델 호출 없음):
 ```sh
