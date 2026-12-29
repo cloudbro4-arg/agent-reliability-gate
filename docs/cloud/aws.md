@@ -19,6 +19,7 @@ aws cloudformation describe-stacks --stack-name arg --query 'Stacks[0].Outputs' 
 - 콘솔에서 하려면: CloudFormation → 스택 생성 → 이 파일 업로드 → VPC 와 서브넷 선택.
 - `deploy` 는 설치가 끝나야 성공한다. 주소(`Url`)와 서버 접속 명령(`Connect`)이 출력에 나온다.
 - SSH 포트는 열지 않는다. Session Manager 로 접속해 `AdminPassword` 출력의 명령을 실행하면 임시 비밀번호가 나온다(로컬에 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) 이 필요하다. 콘솔의 EC2 → 연결 → Session Manager 도 된다).
+- IAM 역할을 만들 권한이 없으면(`iam:CreateRole` 거부) `KeyName=<키 페어> SshCidr=<내 IP>/32` 를 더한다. 역할을 만들지 않고 SSH 로 접속하며 `--capabilities` 는 필요 없다.
 - 도메인을 쓰려면 `DomainName=arg.example.com` 을 주고, 출력의 `Address` 로 A 레코드를 만든다. 비우면 `<주소>.nip.io`.
 - 콘솔을 내 IP 에서만 열려면 `WebCidr=<내 IP>/32`. 80 포트는 인증서 발급 때문에 전체에 열린다.
 - 실패하면 서버의 `/var/log/cloud-init-output.log` 를 본다. 지우기: `aws cloudformation delete-stack --stack-name arg`.

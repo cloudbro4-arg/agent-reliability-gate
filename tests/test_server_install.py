@@ -105,9 +105,23 @@ def resources(kind):
 
 def test_aws_template_opens_only_web_ports_and_protects_the_instance():
     (sg,), (vm,) = resources("AWS::EC2::SecurityGroup"), resources("AWS::EC2::Instance")
-    assert sorted((r["FromPort"], r["ToPort"]) for r in sg["SecurityGroupIngress"]) == [(80, 80), (443, 443)]
+    always = [r for r in sg["SecurityGroupIngress"] if "Fn::If" not in r]
+    assert sorted((r["FromPort"], r["ToPort"]) for r in always) == [(80, 80), (443, 443)]
     assert vm["MetadataOptions"] == {"HttpTokens": "required", "HttpPutResponseHopLimit": 1}
-    assert vm["BlockDeviceMappings"][0]["Ebs"]["Encrypted"] is True and "KeyName" not in vm
+    assert vm["BlockDeviceMappings"][0]["Ebs"]["Encrypted"] is True
+
+
+def test_aws_template_needs_no_iam_permission_when_an_ssh_key_is_given():
+    """IAM 역할을 만들 권한이 없는 계정(2026-12-29 실측: iam:CreateRole 거부)은 키 페어로 설치한다. 기본값은 SSH 를 열지 않는다."""
+    doc = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
+    assert doc["Parameters"]["KeyName"]["Default"] == ""
+    res = doc["Resources"]
+    assert res["Role"]["Condition"] == res["InstanceProfile"]["Condition"] == "UseSsm"
+    (sg,), (vm,) = resources("AWS::EC2::SecurityGroup"), resources("AWS::EC2::Instance")
+    cond, ssh, other = sg["SecurityGroupIngress"][-1]["Fn::If"]
+    assert cond == "UseSsm" and ssh == {"Ref": "AWS::NoValue"} and other["FromPort"] == 22 and other["CidrIp"] == {"Ref": "SshCidr"}
+    assert vm["IamInstanceProfile"]["Fn::If"][0] == vm["KeyName"]["Fn::If"][0] == "UseSsm"
+    assert "0.0.0.0/0" not in doc["Parameters"]["SshCidr"]["Default"]
 
 
 def test_aws_template_runs_the_install_script_and_reports_the_result():

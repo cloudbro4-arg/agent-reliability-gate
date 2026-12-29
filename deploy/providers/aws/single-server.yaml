@@ -31,6 +31,14 @@ Parameters:
     Default: '0'
     AllowedValues: ['0', '1']
     Description: 1 builds images from RepoRef on the server (for a branch without published images). Takes longer
+  KeyName:
+    Type: String
+    Default: ''
+    Description: Existing EC2 key pair. Set it if you may not create IAM roles - SSH is used instead of Session Manager
+  SshCidr:
+    Type: String
+    Default: 127.0.0.1/32
+    Description: Who may use SSH. Only used with KeyName, set it to <your address>/32
   UbuntuAmi:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
@@ -38,19 +46,26 @@ Parameters:
 Conditions:
   UseNip:
     Fn::Equals: [{ Ref: DomainName }, '']
+  UseSsm:
+    Fn::Equals: [{ Ref: KeyName }, '']
 
 Resources:
   SecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: ARG web only. No SSH - use Session Manager.
+      GroupDescription: ARG web. SSH only when a key pair is given.
       VpcId: { Ref: VpcId }
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: certificate check and https redirect }
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: { Ref: WebCidr }, Description: console }
+        - Fn::If:
+            - UseSsm
+            - { Ref: 'AWS::NoValue' }
+            - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: { Ref: SshCidr }, Description: ssh }
 
   Role:
     Type: AWS::IAM::Role
+    Condition: UseSsm
     Properties:
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -61,6 +76,7 @@ Resources:
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
+    Condition: UseSsm
     Properties:
       Roles: [{ Ref: Role }]
 
@@ -79,7 +95,8 @@ Resources:
       InstanceType: { Ref: InstanceType }
       SubnetId: { Ref: SubnetId }
       SecurityGroupIds: [{ Ref: SecurityGroup }]
-      IamInstanceProfile: { Ref: InstanceProfile }
+      IamInstanceProfile: { 'Fn::If': [UseSsm, { Ref: InstanceProfile }, { Ref: 'AWS::NoValue' }] }
+      KeyName: { 'Fn::If': [UseSsm, { Ref: 'AWS::NoValue' }, { Ref: KeyName }] }
       MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
       BlockDeviceMappings:
         - DeviceName: /dev/sda1
@@ -132,9 +149,12 @@ Outputs:
   Address:
     Value: { Ref: Address }
   Connect:
-    Description: Shell on the server (no SSH key needed)
+    Description: Shell on the server
     Value:
-      Fn::Sub: 'aws ssm start-session --region ${AWS::Region} --target ${Server}'
+      Fn::If:
+        - UseSsm
+        - Fn::Sub: 'aws ssm start-session --region ${AWS::Region} --target ${Server}'
+        - Fn::Sub: 'ssh -i <key file> ubuntu@${Address}'
   AdminPassword:
     Description: Run this on the server to read the temporary admin password
     Value: "sudo k3s kubectl -n arg get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo"
