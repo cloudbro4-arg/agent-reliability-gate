@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrendPoint } from './api'
 import { prUrl, RepositoriesScreen, segments } from './RepositoriesScreen'
@@ -35,5 +35,37 @@ describe('RepositoriesScreen', () => {
     configured = true
     render(<RepositoriesScreen slug="p1" role="admin" platformAdmin />)
     await waitFor(() => expect(screen.getByRole('button', { name: '이 프로젝트에 연결' })).toBeInTheDocument())
+  })
+
+  it('코멘트 링크의 저장소·PR 로 CI 실패 분류를 좁히고, 전체 보기로 푼다', async () => {
+    window.history.replaceState({}, '', '/?tab=repositories&repo=o%2Fr&pr=3')
+    const urls: string[] = []
+    const failure = { id: 'f1', repo: 'o/r', pr_number: 3, job_name: 'build', label: 'compile_error', status: 'ok', evidence: 'e', human_review_needed: false, created_at: null }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(url)
+      return { ok: true, status: 200, json: async () => (url.endsWith('/github/repositories') ? { configured: true, repositories: [] } : url.includes('/github/failures') ? [failure] : []) }
+    }))
+    render(<RepositoriesScreen slug="p1" />)
+    await waitFor(() => expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://github.com/o/r/pull/3'))
+    expect(urls.some((u) => u.endsWith('/github/failures?repo=o%2Fr&pr=3'))).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '전체 보기' }))
+    await waitFor(() => expect(urls.some((u) => u.endsWith('/github/failures'))).toBe(true))
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('데이터셋 없이 시작 파일로 연결 PR 을 미리 본다', async () => {
+    const repo = { id: 'r1', full_name: 'o/r', private: true, active: true, project: 'p1', setup_pr_number: null }
+    const sent: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/setup-pr/preview')) sent.push(JSON.parse(String(init?.body)))
+      return { ok: true, status: 200, json: async () => (url.endsWith('/github/repositories') ? { configured: true, repositories: [repo] }
+        : url.endsWith('/setup-pr/preview') ? { repo: 'o/r', public: false, files: [] } : []) }
+    }))
+    render(<RepositoriesScreen slug="p1" role="admin" />)
+    await waitFor(() => screen.getByRole('combobox', { name: '케이스 출처' }))
+    fireEvent.change(screen.getByRole('combobox', { name: '케이스 출처' }), { target: { value: 'summary' } })
+    fireEvent.change(screen.getByRole('textbox', { name: '진입점' }), { target: { value: 'app:run' } })
+    fireEvent.click(screen.getByRole('button', { name: '미리보기' }))
+    await waitFor(() => expect(sent).toEqual([{ repository_id: 'r1', entry: 'app:run', task: 'summary', confirm_public_cases: false }]))
   })
 })

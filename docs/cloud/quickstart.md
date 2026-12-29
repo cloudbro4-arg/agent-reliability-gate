@@ -29,7 +29,7 @@ sudo HOST=arg.example.com scripts/install_server.sh      # 내 도메인 또는 
 sudo k3s kubectl -n arg get pods,certificate      # 모두 Running, 인증서 READY=True (발급에 1~2분)
 sudo k3s kubectl -n arg get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo
 ```
-`https://<내 주소>` 에서 아이디 `admin` 과 이 임시 비밀번호로 로그인하고 새 비밀번호로 바꾼다. 첫 화면은 비어 있는 것이 정상이다. 웹에서는 아직 프로젝트를 만들 수 없어 API 로 만든다:
+`https://<내 주소>` 에서 아이디 `admin` 과 이 임시 비밀번호로 로그인하고 새 비밀번호로 바꾼다. 첫 화면은 비어 있는 것이 정상이다. 화면의 '첫 프로젝트 만들기'에서 시작한다. API 로 만들 수도 있다:
 ```sh
 ADMIN_TOKEN=$(sudo cat /root/arg-admin-token)      # 비밀번호 관리자에 옮긴 뒤 파일은 지운다
 curl -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"slug":"my-agent","name":"My agent"}' https://arg.example.com/v1/projects

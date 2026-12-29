@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { PullRequestRow, RepositoryRow, TrendPoint } from './api'
-import { GithubPanels } from './GithubPanels'
+import { GithubPanels, prUrl } from './GithubPanels'
 import { EmptyLine, KpiCard, KpiGrid, PageHeader, Panel, Split } from './layout'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/
-
-/** 검증된 값으로만 GitHub 주소를 만든다. */
-export function prUrl(repo: string, pr: number | null): string | null {
-  return REPO.test(repo) && pr !== null && Number.isInteger(pr) && pr > 0 ? `https://github.com/${repo}/pull/${pr}` : null
-}
+export { prUrl }
 
 const num = (v: number | null | undefined, digits = 3) => (v === null || v === undefined ? '—' : Number(v.toPrecision(digits)).toLocaleString('ko-KR'))
 const change = (m: PullRequestRow['metrics'][string] | undefined) =>

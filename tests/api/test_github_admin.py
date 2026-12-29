@@ -6,10 +6,12 @@ import uuid
 import pytest
 from sqlalchemy.orm import Session
 
+from arg import init_cmd
 from arg.db.models import GithubFailure, GithubInstallation, GithubRepository, Policy
 from arg.github_app import setup_pr as sp
 from arg.github_app.auth import TokenProvider
 from arg.github_app.client import GitHubClient
+from arg.github_app.store import SqlStore
 
 from .conftest import hdr
 
@@ -22,7 +24,7 @@ CASES = "".join(json.dumps({"id": f"c{i}", "category": l, "evidence": f"{l} ым╕ь
 class FakeGitHub:
     def __init__(self, existing=(), private=False, fail_on=None, open_pulls=()):
         self.existing, self.private, self.fail_on, self.open = set(existing), private, fail_on, list(open_pulls)
-        self.calls, self.files = [], {}
+        self.calls, self.files, self.head_repo = [], {}, "o/r"
 
     def __call__(self, method, url, headers, data):
         path = url.split("api.github.com", 1)[1]
@@ -39,7 +41,7 @@ class FakeGitHub:
         if method == "GET" and path == "/repos/o/r":
             return ok({"default_branch": "main", "private": self.private})
         if method == "GET" and path.startswith("/repos/o/r/pulls"):
-            return ok([{"number": n, "html_url": f"u{n}", "head": {"ref": "arg/setup-x"}} for n in self.open])
+            return ok([{"number": n, "html_url": f"u{n}", "head": {"ref": "arg/setup-x", "repo": {"full_name": self.head_repo}}} for n in self.open])
         if method == "GET" and "/contents/" in path:
             return ok({}, 200 if path.split("/contents/")[1].split("?")[0] in self.existing else 404)
         if method == "GET" and "/git/ref/" in path:
@@ -157,3 +159,50 @@ def test_entry_must_be_module_colon_function():
         sp.workflow_text("https://a.example", "p1", "d", "p", "x; rm -rf /:run", "", "0.1.2")
     with pytest.raises(sp.SetupError):
         sp.workflow_text("http://a.example'\n", "p1", "d", "p", "a:b", "", "0.1.2")
+
+
+def test_setup_pr_without_dataset_adds_the_arg_init_starter_files(api, linked):
+    gh = FakeGitHub(existing={"policies/default.yaml"}, private=True)
+    wire(api, gh)
+    req = {"repository_id": linked, "entry": "app.classify:run", "task": "classification"}
+    preview = api.post(f"{P}/github/setup-pr/preview", json=req, headers=hdr("admin"))
+    assert preview.status_code == 200, preview.text
+    expected = dict(init_cmd.plan("classification", "app.classify:run", None))
+    assert {f["path"]: f["content"] for f in preview.json()["files"]} == expected
+    r = api.post(f"{P}/github/setup-pr", json=req, headers=hdr("admin"))
+    assert r.status_code == 200 and r.json()["kept"] == ["policies/default.yaml"], r.text
+    assert gh.files == {k: v for k, v in expected.items() if k != "policies/default.yaml"}
+    assert "arg policy approve" in gh.pull["body"] and "ARG_API_TOKEN" not in gh.pull["body"]
+
+
+@pytest.mark.parametrize("over", [{"dataset_id": str(uuid.uuid4())}, {"policy_id": str(uuid.uuid4())}, {"task": "nope"},
+                                  {"entry": "x; rm -rf /:run"}])
+def test_starter_setup_pr_rejects_bad_input(api, linked, over):
+    req = {"repository_id": linked, "entry": "app.classify:run", **over}
+    assert api.post(f"{P}/github/setup-pr/preview", json=req, headers=hdr("admin")).status_code == 422
+
+
+def test_setup_pr_does_not_reuse_a_pr_opened_from_a_fork(api, linked):
+    gh = FakeGitHub(private=True, open_pulls=[7])
+    gh.head_repo = "attacker/r"
+    wire(api, gh)
+    r = api.post(f"{P}/github/setup-pr", json={"repository_id": linked, "entry": "a:run"}, headers=hdr("admin"))
+    assert r.status_code == 200 and r.json()["created"] is True and r.json()["number"] == 5, r.text
+
+
+def test_a_repository_that_moves_to_another_installation_loses_its_link(api, linked, engine):
+    with Session(engine) as db:
+        SqlStore(db).upsert_repository(9, 1, "o/r", True)
+        assert db.query(GithubRepository).filter_by(repo_id=1).one().project_id is not None
+        SqlStore(db).upsert_repository(10, 1, "other/r", True)
+        assert db.query(GithubRepository).filter_by(repo_id=1).one().project_id is None
+
+
+@pytest.mark.parametrize("reply", [b"<html>", b"[]", b'{"repositories": [{"id": "x"}, null, {"id": 3, "full_name": "o/../x"}]}'])
+def test_sync_survives_a_malformed_github_reply(api, linked, reply):
+    gh = FakeGitHub()
+    wire(api, lambda m, u, h, d: (200, {}, reply) if "/installation/repositories" in u else gh(m, u, h, d))
+    r = api.post("/v1/github/repositories/sync", headers=hdr("admin"))
+    assert r.status_code == 200 and r.json()["count"] == 0, r.text
+    names = [x["full_name"] for x in api.get("/v1/github/repositories", headers=hdr("admin")).json()["repositories"]]
+    assert names == ["o/r", "o/s"]

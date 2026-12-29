@@ -131,8 +131,9 @@ def failure_log(failure_id: str, ctx: Ctx = Depends(project_access(Role.evaluato
 
 class SetupIn(BaseModel):
     repository_id: str
-    dataset_id: str
-    policy_id: str
+    dataset_id: str | None = None       # 둘 다 없으면 task 의 시작 파일(`arg init`)을 담는다
+    policy_id: str | None = None
+    task: str = Field(default="classification", max_length=30)
     entry: str = Field(min_length=3, max_length=200)
     confirm_public_cases: bool = False
 
@@ -141,6 +142,13 @@ def _plan(body: SetupIn, request: Request, ctx: Ctx):
     repo = ctx.db.get(GithubRepository, _uuid(body.repository_id, "repository_id"))
     if repo is None or repo.project_id != ctx.project.id or not repo.active:
         raise HTTPException(404, "이 프로젝트에 연결된 저장소가 아니다")
+    if not body.dataset_id and not body.policy_id:
+        try:
+            return repo, sp.starter_files(body.task, body.entry)
+        except sp.SetupError as e:
+            raise HTTPException(e.status, e.message) from None
+    if not body.dataset_id or not body.policy_id:
+        raise HTTPException(422, "dataset_id 와 policy_id 는 함께 넣거나 함께 뺀다")
     d = _get(ctx.db, Dataset, _uuid(body.dataset_id, "dataset_id"), ctx.project, "데이터셋")
     out = dataset_out(d)
     if not out.get("approved_valid", out.get("approved")) or not d.labels:
@@ -177,7 +185,7 @@ def create_setup_pr(body: SetupIn, request: Request, ctx: Ctx = Depends(project_
         live = client.repository(repo.full_name, token)        # 공개 여부는 저장해 둔 값이 아니라 지금 값을 본다
         if not live["private"] and not body.confirm_public_cases:
             raise HTTPException(422, "공개 저장소에는 케이스 내용이 그대로 올라간다. confirm_public_cases 로 확인한다")
-        out = sp.create(client, token, repo.full_name, files, body.entry)
+        out = sp.create(client, token, repo.full_name, files, body.entry, starter=not body.dataset_id)
     except sp.SetupError as e:
         raise HTTPException(e.status, e.message) from None
     except PermissionError as e:

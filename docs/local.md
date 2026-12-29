@@ -1,78 +1,73 @@
 # 로컬 Kubernetes 배포 가이드
 
-> **상태: ✅ 검증 완료.** 로컬 k3d/OrbStack 단일 노드에 `helm install`로 ARG를 배포하고 `/readyz`(database:true)·E2E 38/38을 확인했다(2026-12-10, OrbStack K8s v1.36.5, main `2a6c94a`, 별도 namespace `arg-e2e-1210` 에 설치 후 삭제). **로컬이 ARG의 기본(local-first) 배포 대상이며, 클라우드 provider는 같은 절차를 각 환경에서 밟는 것이다.**
+> **상태: ✅ 검증 완료(macOS Apple Silicon).** `scripts/install_local.sh` 로 빈 상태에서 k3d 에 설치하고 HTTP 로그인·비밀번호 변경·프로젝트 생성, 재실행 뒤 데이터·비밀값 유지를 확인했다(2026-12-29, OrbStack Docker + k3d v5.9.0). Linux 실기 실행은 아직 확인하지 않았다. **로컬이 ARG의 기본(local-first) 배포 대상이며, 클라우드 provider는 같은 절차를 각 환경에서 밟는 것이다.**
 
 이 문서는 개발자 소유 로컬 Kubernetes(k3d, kind, minikube, OrbStack 등)에 ARG를 배포하는 방법이다. 코드를 몰라도 되는 **체험**은 배포가 아니라 [demo.md](demo.md)를 보라 — 그건 단일 컨테이너 데모다. 이 문서는 실제 Helm 배포 경로의 로컬 버전이다.
 
 공통 절차는 [core 런북](runbook.md)을 따른다. 이 문서는 **로컬에서만 다른 점**만 적는다.
 
-## 1. 클러스터
-- k3d(권장, K3s 기반) / kind / minikube / OrbStack Kubernetes 중 하나. 단일 노드로 충분.
+## 한 줄 설치 (macOS Apple Silicon · Linux)
+
+필요한 것: 실행 중인 Docker, [k3d](https://k3d.io), kubectl, helm, openssl, curl. 스크립트는 이 도구들을 대신 설치하지 않는다.
+
 ```sh
-k3d cluster create arg-local
-kubectl config current-context    # 의도한 로컬 컨텍스트인지 확인(클라우드 kubeconfig와 혼용 금지)
+scripts/install_local.sh
 ```
 
-## 2. 이미지 (로컬 빌드 → 클러스터에 로드)
-- 로컬 개발 기본 플랫폼은 워크스테이션 네이티브 arch(Apple Silicon = **arm64**). 로컬 클러스터도 같은 arch라 arch 불일치가 없다(#37).
-- 레지스트리 없이 클러스터에 이미지를 넣는다.
+하는 일: k3d 클러스터 `arg-local` 생성(있으면 재사용) → 지금 받은 소스로 이미지 3개 빌드·적재 → 비밀값 생성(처음 한 번) → helm 설치 → 주소 응답 대기.
+끝나면 주소(기본 `http://localhost:8080`)와 임시 비밀번호를 확인하는 명령이 나온다. 아이디 `admin` 으로 로그인하고 새 비밀번호로 바꾼다.
+
+- **다시 실행**하면 업그레이드한다. DB 데이터·토큰·비밀번호는 그대로다.
+- **포트**: `PORT=9090 scripts/install_local.sh`. 클러스터를 처음 만들 때만 적용된다.
+- **안전 장치**: 컨텍스트 `k3d-arg-local` 만 명시해 쓰고 현재 kubectl 컨텍스트는 바꾸지 않는다. Docker 나 API 서버가 이 컴퓨터가 아니면 멈춘다.
+- **비밀값**: `~/.arg-local/`(본인만 읽음)에 DB 비밀번호와 API 관리자 토큰을 둔다. 화면에 값을 찍지 않는다. 클러스터에는 토큰 해시만 저장한다.
+- **삭제(데이터까지)**: `k3d cluster delete arg-local && rm -rf ~/.arg-local`
+- **모델 평가**를 돌리려면 게이트웨이 키 Secret `arg-eval/arg-eval-model-key` 를 따로 만든다([core 런북](runbook.md)). 설치와 로그인에는 필요 없다.
+
+설치 후 **처음 뭘 해야 하는지**는 [getting-started.md](getting-started.md)를 보세요. 예시 데이터 한 바퀴(모델 호출 없음):
+```sh
+pip install pyyaml
+python scripts/demo_seed.py --api http://localhost:8080 --email admin --password '<새 비밀번호>'
+```
+
+## 다른 로컬 클러스터 (kind · minikube · OrbStack, 수동)
+
+스크립트는 k3d 만 다룬다. 다른 클러스터에는 아래처럼 직접 설치한다. 명령마다 `--context`/`--kube-context` 로 로컬 컨텍스트를 지정한다.
+
 ```sh
 docker build -f deploy/docker/Dockerfile --target api -t arg-api:dev .
 docker build -f deploy/docker/Dockerfile --target eval -t arg-eval:dev .
 docker build -f deploy/docker/Dockerfile.web -t arg-web:dev .
-k3d image import arg-api:dev arg-eval:dev arg-web:dev -c arg-local   # kind 는 `kind load docker-image`
-# OrbStack·Docker Desktop 의 Kubernetes 는 로컬 이미지를 그대로 쓰므로 이 줄이 필요 없다
-```
+kind load docker-image arg-api:dev arg-eval:dev arg-web:dev     # OrbStack·Docker Desktop 은 필요 없다
 
-## 3. 토큰·Secret
-```sh
 python scripts/make_dev_tokens.py   # scripts/secrets/tokens.{json,env} (git 제외)
-```
-로컬 opt-in PostgreSQL(`deploy/providers/local/values.yaml`의 `localPostgres.enabled=true`)이 `arg-db` Secret을 자동 생성하므로, DB Secret을 수동으로 만들 필요가 없다. API 토큰 Secret만 만든다:
-```sh
-kubectl create namespace arg-eval 2>/dev/null; true
-kubectl create secret generic arg-api-tokens --from-file=tokens.json=scripts/secrets/tokens.json
-kubectl -n arg-eval create secret generic arg-eval-job-token \
-  --from-literal=token="$(grep ARG_E2E_TOKEN_EVAL scripts/secrets/tokens.env | cut -d= -f2)"
+kubectl --context <ctx> create namespace arg-eval
+kubectl --context <ctx> create secret generic arg-api-tokens --from-file=tokens.json=scripts/secrets/tokens.json
+grep ARG_E2E_TOKEN_EVAL scripts/secrets/tokens.env | cut -d= -f2 | tr -d '\n' |
+  kubectl --context <ctx> -n arg-eval create secret generic arg-eval-job-token --from-file=token=/dev/stdin
+helm --kube-context <ctx> install arg deploy/helm/arg -f deploy/providers/local/values.yaml
+
+kubectl --context <ctx> port-forward svc/arg-web 8080:8080      # 화면: http://127.0.0.1:8080
+kubectl --context <ctx> get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-## 4. 배포 (helm, 로컬 값)
-`deploy/providers/local/values.yaml`은 로컬 전용이다: `localPostgres.enabled=true`(ephemeral PostgreSQL + arg-db Secret 자동 생성), `image.allowTag=true`(로컬 빌드 태그 사용), `networkPolicy.enabled=false`(로컬 CNI가 NetworkPolicy를 지원 안 할 수 있음).
-```sh
-helm install arg deploy/helm/arg -f deploy/providers/local/values.yaml
-```
+`deploy/providers/local/values.yaml`은 로컬 전용이다: `localPostgres.enabled=true`(PostgreSQL + arg-db Secret 자동 생성), `image.allowTag=true`, `networkPolicy.enabled=false`, `web.proxyApi=true`(웹 주소 하나로 로그인), `api.insecureCookies=true`(http 전용).
 
-## 5. 검증
+전체 E2E(개발자용, 수동 설치의 토큰 4개를 쓴다):
 ```sh
-kubectl rollout status deploy/arg-api
-kubectl port-forward svc/arg-api 18000:8000 &
-pip install pyyaml      # e2e.py·demo_seed.py 가 쓴다
-# /healthz → ok, /readyz → database:true
+kubectl --context <ctx> port-forward svc/arg-api 18000:8000 &
+pip install pyyaml
 set -a; . scripts/secrets/tokens.env; set +a
 python scripts/e2e.py --api http://127.0.0.1:18000    # 38/38 통과 기대(2026-12-10, OrbStack K8s + 번들 PostgreSQL)
 ```
-
-### 화면 열기
-```sh
-kubectl port-forward svc/arg-web 8080:8080
-kubectl get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo    # 임시 비밀번호
-```
-http://127.0.0.1:8080 에서 아이디 `admin` 과 위 비밀번호로 로그인하고 새 비밀번호로 바꾼다. 로컬 값은 `web.proxyApi=true` 라 웹이 `/v1`·`/auth` 를 API 로 넘긴다. 그래서 주소 하나로 로그인이 된다(2026-12-24 브라우저로 확인).
-
-예시 데이터 한 바퀴(비교 → 결정 → 검토 큐, 모델 호출 없음):
-```sh
-python scripts/demo_seed.py --api http://127.0.0.1:8080 --email admin --password '<새 비밀번호>'
-```
-
-설치 후 **처음 뭘 해야 하는지**(토큰 발급·로그인·데이터 시드)는 [getting-started.md](getting-started.md)를 보세요.
 
 ## 로컬 vs 클라우드 차이 요약
 | 항목 | 로컬 | 클라우드(provider) |
 |---|---|---|
 | 클러스터 | k3d/kind/OrbStack(개발자 소유) | IaaS 노드 + K3s 또는 관리형 K8s |
 | arch | 워크스테이션 네이티브(보통 arm64) | 노드 arch(amd64/arm64). 불일치 주의(#37) |
-| 이미지 로드 | `k3d image import` / `kind load` | 레지스트리 push 또는 노드 containerd import |
-| DB | `localPostgres`(ephemeral) | 인프라 소유 DB 또는 단일 노드 localPostgres |
+| 이미지 로드 | 스크립트가 `k3d image import` / 수동은 `kind load` | 레지스트리 push 또는 노드 containerd import |
+| DB | `localPostgres`(PVC, 클러스터를 지우면 함께 삭제) | 인프라 소유 DB 또는 단일 노드 localPostgres |
 | NetworkPolicy | 보통 off(로컬 CNI 한계) | on(`kubeApiCidr` 등 실제 값 주입) |
 | 네트워크 접근 | 직접 / port-forward | bastion·방화벽·egress 고려 |
 
