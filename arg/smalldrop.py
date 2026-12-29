@@ -8,7 +8,8 @@
 - correctness: 케이스 단위로 짝지은(base·head 같은 케이스) 부트스트랩 신뢰구간의 상한이 0 미만이면 확실한 하락 -> fail 유지.
   상한이 0 이상이면 우연일 수 있는 하락 -> warn. 하락폭이 always_fail_drop_pp 이상이면 신뢰구간과 무관하게 fail.
 - correctness_macro: 케이스가 min_label_cases 건 이상인 라벨만 모아 다시 평균낸다. 그 값이 규칙 한도를 넘으면 fail 유지,
-  아니면(소표본 라벨 때문에 튄 것) warn.
+  아니면(소표본 라벨 때문에 튄 것) warn. 단 건수가 적어도 라벨이 통째로 깨지면 fail: head 에서 그 라벨의 모든 케이스가
+  모든 반복 오답이고, base 에서 모든 반복 정답이던 케이스가 label_wipeout_cases 건 이상이면 흔들림으로 보지 않는다.
 - 케이스별 자료가 없거나 요약 지표와 맞지 않으면(옛 결과·요약만 있는 fixture) 판단하지 않고 기존 규칙(fail)을 그대로 쓴다.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ DEFAULTS = {
     "min_cases": 30,           # 짝지은 케이스가 이보다 적으면 신뢰구간을 믿지 않고 기존 규칙을 쓴다
     "min_label_cases": 10,     # 라벨별 평균에 단독 근거로 쓰려면 이 라벨의 케이스가 최소 이만큼 필요
     "always_fail_drop_pp": 10.0,
+    "label_wipeout_cases": 2,  # 라벨에 정답이 하나도 안 남고 늘 맞던 케이스가 이 건수 이상이면 min_label_cases 미만이어도 fail
 }
 KEYS = set(DEFAULTS)
 CONSISTENCY_PP = 1.0           # 케이스별 자료에서 다시 구한 변화량이 요약 지표와 이만큼 넘게 다르면 자료를 믿지 않는다
@@ -43,7 +45,8 @@ def normalize(cfg) -> dict:
     m = out["metrics"]
     if not isinstance(m, list) or not all(x in QUALITY_METRICS for x in m):
         raise PolicyError("small_drop.metrics 는 품질 지표 이름의 목록이어야 한다")
-    for k, lo, hi in (("confidence", 0.5, 0.999), ("resamples", 100, 20000), ("min_cases", 1, 10**6), ("min_label_cases", 1, 10**6)):
+    for k, lo, hi in (("confidence", 0.5, 0.999), ("resamples", 100, 20000), ("min_cases", 1, 10**6), ("min_label_cases", 1, 10**6),
+                      ("label_wipeout_cases", 1, 10**6)):
         v = out[k]
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
             raise PolicyError(f"small_drop.{k} 는 {lo}~{hi} 범위의 숫자여야 한다")
@@ -85,6 +88,15 @@ def _macro(pairs, min_cases=1):
     return (100.0 * sum(use) / len(use) if use else None), len(use), len(per)
 
 
+def _wiped_labels(pairs, min_cases):
+    """head 에 정답이 하나도 남지 않았고, base 에서 반복 전부 정답이던 케이스가 min_cases 건 이상인 라벨."""
+    per: dict = {}
+    for b, h, cat in pairs:
+        if cat:
+            per.setdefault(cat, []).append((b, h))
+    return sorted(c for c, v in per.items() if all(h == 0.0 for _, h in v) and sum(b == 1.0 for b, _ in v) >= min_cases)
+
+
 def adjust(metric: str, row: dict, threshold: float, cases_diff, cfg: dict):
     """위반 하나를 다시 본다. None 이면 판단하지 않는다(기존 규칙 그대로 fail). (severity, 설명) 이면 그 심각도로 바꾼다."""
     if not cfg.get("enabled") or metric not in cfg["metrics"]:
@@ -111,6 +123,9 @@ def adjust(metric: str, row: dict, threshold: float, cases_diff, cfg: dict):
         rel, n_rel, _ = _macro(pairs, cfg["min_label_cases"])
         if rel is not None and rel < -threshold:
             return "fail", f"케이스 {cfg['min_label_cases']}건 이상인 라벨 {n_rel}/{n_all}개만 봐도 라벨 평균 {rel:+.1f}%p 로 한도 초과"
+        wiped = _wiped_labels(pairs, cfg["label_wipeout_cases"])
+        if wiped:
+            return "fail", f"라벨 {', '.join(wiped)} 의 정답이 하나도 남지 않았다. 모든 반복에서 맞던 케이스까지 전부 오답(건수가 적어도 흔들림으로 보지 않음)"
         shown = "충분한 라벨 없음" if rel is None else f"충분한 라벨 {n_rel}/{n_all}개만 보면 {rel:+.1f}%p"
         return "warn", f"라벨 평균 {chg:+.1f}%p 이나 건수가 적은 라벨(<{cfg['min_label_cases']}건)이 좌우한 값이다({shown}). 단독 fail 근거로 쓰지 않음"
     return None
