@@ -22,6 +22,7 @@ echo "kubectl $*" >> "$FAKE_LOG"
 case "$*" in
   *"get nodes"*jsonpath*) printf 10.0.0.5 ;;
   *"get nodes"*) echo "n1 Ready" ;;
+  *"get secret arg-litellm-provider-keys"*) [ -f "$FAKE_DIR/providerkeys" ] ;;
   *"get secret arg-api-tokens"*) [ -f "$FAKE_DIR/tokens" ] ;;
   *"get secret arg-eval-job-token"*) [ -f "$FAKE_DIR/jobtoken" ] ;;
   *"create secret generic arg-api-tokens"*) cat > "$FAKE_DIR/tokens" ;;
@@ -104,9 +105,23 @@ def resources(kind):
 
 def test_aws_template_opens_only_web_ports_and_protects_the_instance():
     (sg,), (vm,) = resources("AWS::EC2::SecurityGroup"), resources("AWS::EC2::Instance")
-    assert sorted((r["FromPort"], r["ToPort"]) for r in sg["SecurityGroupIngress"]) == [(80, 80), (443, 443)]
+    always = [r for r in sg["SecurityGroupIngress"] if "Fn::If" not in r]
+    assert sorted((r["FromPort"], r["ToPort"]) for r in always) == [(80, 80), (443, 443)]
     assert vm["MetadataOptions"] == {"HttpTokens": "required", "HttpPutResponseHopLimit": 1}
-    assert vm["BlockDeviceMappings"][0]["Ebs"]["Encrypted"] is True and "KeyName" not in vm
+    assert vm["BlockDeviceMappings"][0]["Ebs"]["Encrypted"] is True
+
+
+def test_aws_template_needs_no_iam_permission_when_an_ssh_key_is_given():
+    """IAM 역할을 만들 권한이 없는 계정(2026-12-29 실측: iam:CreateRole 거부)은 키 페어로 설치한다. 기본값은 SSH 를 열지 않는다."""
+    doc = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
+    assert doc["Parameters"]["KeyName"]["Default"] == ""
+    res = doc["Resources"]
+    assert res["Role"]["Condition"] == res["InstanceProfile"]["Condition"] == "UseSsm"
+    (sg,), (vm,) = resources("AWS::EC2::SecurityGroup"), resources("AWS::EC2::Instance")
+    cond, ssh, other = sg["SecurityGroupIngress"][-1]["Fn::If"]
+    assert cond == "UseSsm" and ssh == {"Ref": "AWS::NoValue"} and other["FromPort"] == 22 and other["CidrIp"] == {"Ref": "SshCidr"}
+    assert vm["IamInstanceProfile"]["Fn::If"][0] == vm["KeyName"]["Fn::If"][0] == "UseSsm"
+    assert "0.0.0.0/0" not in doc["Parameters"]["SshCidr"]["Default"]
 
 
 def test_aws_template_runs_the_install_script_and_reports_the_result():
@@ -147,3 +162,13 @@ def test_build_images_uses_the_built_tag_and_the_default_uses_published_ones(tmp
     assert "--target api" in calls and "--target eval" in calls and "Dockerfile.web -t arg-web:local-abc123" in calls
     for part in ("api", "eval", "web"):
         assert f"image.{part}.tag=local-abc123" in calls
+
+
+def test_gateway_without_a_provider_key_secret_starts_with_no_static_models(tmp_path):
+    """2026-12-29 EC2 실측: 차트 예시 모델이 키 없이 올라가 웹에서 같은 이름을 반영할 수 없었다."""
+    assert run(tmp_path, ENABLE_GATEWAY="1").returncode == 0
+    assert "gateway.litellm.models=[]" in (tmp_path / "calls").read_text(encoding="utf-8")
+    (tmp_path / "providerkeys").touch()      # 운영자가 키 Secret 을 직접 만든 설치는 고정 목록을 유지한다
+    (tmp_path / "calls").write_text("", encoding="utf-8")
+    assert run(tmp_path).returncode == 0
+    assert "gateway.litellm.models" not in (tmp_path / "calls").read_text(encoding="utf-8")

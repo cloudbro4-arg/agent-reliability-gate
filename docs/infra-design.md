@@ -2,7 +2,7 @@
 
 이 문서는 ARG의 **provider 무관 인프라 설계**다. 어느 클라우드(또는 로컬)에서나 동일한 아키텍처·차트 계약·보안 경계를 정의한다. 특정 클라우드에서만 다른 점(인스턴스 생성, 네트워크/방화벽, 레지스트리, 볼륨 타입, egress 특이사항)은 [providers/](cloud/README.md)에서 다루고 이 문서에 박지 않는다.
 
-각 항목은 **구현됨**(코드·차트·시험이 있고 확인), **설계만**(문서·값 계약뿐), **미확인**(환경이 없어 검증하지 못함)으로 표시한다. **Zadara zCompute 단일 노드 K3s 배포는 실제 검증했다**(helm install, `/readyz` database:true, E2E 20/20 — [cloud/zadara.md](cloud/zadara.md)). AWS 는 미검증 템플릿이다.
+각 항목은 **구현됨**(코드·차트·시험이 있고 확인), **설계만**(문서·값 계약뿐), **미확인**(환경이 없어 검증하지 못함)으로 표시한다. **Zadara zCompute 단일 노드 K3s 배포는 실제 검증했다**(helm install, `/readyz` database:true, E2E 20/20 — [cloud/zadara.md](cloud/zadara.md)). AWS 는 EC2 1대 설치를 확인했고 관리형(EKS+RDS)은 미검증 템플릿이다.
 
 ## 1. 구성도 (provider 무관)
 
@@ -26,7 +26,7 @@
 |---|---|---|---|
 | 로컬 (k3d/kind/OrbStack) | 개발자 소유 단일 노드 | localPostgres(ephemeral) | ✅ helm install → E2E 20/20 ([local.md](local.md)) |
 | Zadara zCompute | IaaS 노드 + K3s | DB 전용 VM(관리형 PostgreSQL 없음) | ✅ helm install → E2E 20/20 ([cloud/zadara.md](cloud/zadara.md)) |
-| AWS | EC2+K3s 또는 EKS | 관리형 DB(RDS) | 📝 미검증 템플릿 |
+| AWS | EC2+K3s 또는 EKS | 관리형 DB(RDS) | EC2 1대 확인 · EKS+RDS 📝 미검증 |
 
 대상별 차이(클러스터 준비, 이미지 로드, 네트워크, 레지스트리)는 [providers/](cloud/README.md)에서 다룬다.
 
@@ -69,6 +69,6 @@
 | 외부 장애영역 백업 대상, 보관·암호화, 복구 리허설 | 인프라 | 차트는 PVC 백업까지 |
 | DB TLS | 인프라 | 2단계 |
 | ARG 이미지 레지스트리 게시·digest 기록, 스캔·서명 | 인프라+개발 | #5, #37, #39 |
-| 각 provider 실 배포 검증 | 인프라+개발 | Zadara ✅ 완료. AWS 는 템플릿(#36, #34) |
+| 각 provider 실 배포 검증 | 인프라+개발 | Zadara ✅ 완료. AWS 는 EC2 1대만 확인(#36, #34) |
 | 재배포 자동화 | 개발 | #41 |
 | OIDC | 개발 | 현재 토큰 해시 파일 |

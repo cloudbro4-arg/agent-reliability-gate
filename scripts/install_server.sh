@@ -79,6 +79,8 @@ if [ "$enable" = 1 ]; then
   gateway_args=(--set gateway.litellm.enabled=true --set gateway.litellm.database.enabled=true
                 --set gateway.litellm.ingress.enabled=true --set gateway.litellm.ingress.host="$gw_host"
                 --set api.secrets.secretKeys.name=arg-secret-keys)
+  # 제공사 키 Secret 을 직접 만들지 않았으면 모델은 웹에서만 넣는다. 차트의 예시 모델은 키 없이 올라가 같은 이름의 반영을 막는다
+  have arg-litellm-provider-keys || gateway_args+=(--set-json 'gateway.litellm.models=[]')
 else
   rm -f "$gateway_state"
 fi
