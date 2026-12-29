@@ -40,15 +40,16 @@ ARG GitHub App 을 저장소에 설치하면, PR 의 워크플로가 실패했�
 | Pull requests | 쓰기 | PR 코멘트, 커밋의 PR 조회, 연결 PR 만들기 | 코멘트·연결 PR 실패 |
 | Contents | 쓰기 | 연결 PR 의 새 브랜치와 파일(`git/refs`, `contents`) | 연결 PR 만 실패 |
 | Workflows | 쓰기 | `.github/workflows/arg-pr-eval.yml` 추가 | 연결 PR 만 실패 |
-| Issues | 쓰기 | PR 코멘트(이슈 코멘트 엔드포인트) | 실제 설치에서 불필요하면 뺀다 |
 
 - 연결 PR 에 쓰는 토큰은 고른 저장소 1개와 Contents·Workflows·Pull requests 쓰기, Metadata 읽기로 좁혀서 그때마다 받는다. 분류에 쓰는 설치 토큰은 App 의 전체 권한을 가지며 메모리에만 둔다.
 - App 은 새 브랜치(`arg/setup-*`)에만 쓰고 기본 브랜치에 push 하지 않는다. 있는 파일은 바꾸지 않는다.
 
-**확인 상태(2026-12-29, GitHub 문서 "Permissions required for GitHub Apps"):**
-- 확인함: `contents`·`git/refs` 쓰기는 Contents 에, 워크플로 파일 관련은 Workflows 에도 올라 있다. 이슈 코멘트 만들기는 Issues 와 Pull requests 양쪽에 올라 있고, 커밋의 PR 조회는 Pull requests 읽기다.
-- **미확인:** PR 코멘트에 Pull requests 쓰기만으로 충분한지(충분하면 Issues 를 뺀다). 위 표 전체를 실제 App 설치로 확인한 적이 없다.
-- 로그 다운로드는 302 이고 링크는 1분 뒤 만료된다(REST 문서). GitHub 쪽 로그 보관 기간과 웹훅 재전송 규칙은 **미확인**이다.
+**확인 상태(2026-12-29, 실제 App 설치):** 비공개 저장소 2개에 설치하고, 권한을 하나씩 좁힌 설치 토큰으로 확인했다.
+- Actions 읽기만으로 실패 job 목록과 로그를 받는다. Metadata 만으로는 거부된다.
+- Pull requests 쓰기만으로 PR 코멘트 작성·수정·삭제가 된다. Issues 쓰기만으로는 403 이다. 그래서 Issues 권한은 뺐다.
+- 커밋의 PR 조회는 Pull requests 읽기로 된다.
+- 연결 PR(브랜치·파일·워크플로·PR 만들기)은 Contents·Workflows·Pull requests 쓰기로 실제로 만들어졌다.
+- 로그 다운로드는 302 리다이렉트이고, 토큰 없이 받는다. GitHub 쪽 로그 보관 기간과 웹훅 재전송 규칙은 **미확인**이다.
 
 ## 설치 절차 (사용자가 직접 해야 하는 부분)
 
@@ -85,7 +86,9 @@ api:
 3. 외부 HTTPS(GitHub API, 모델 게이트웨이) egress 는 기존 `networkPolicy.externalEgressPorts`(기본 443, 사설 대역 제외) 규칙이 이미 연다. 이 값을 비우거나 좁혔다면 GitHub API 와 게이트웨이 주소가 허용되는지 확인한다.
 4. 웹훅 주소는 `https://<ingress.host>/github/webhook` 이고, `api.publicOrigin`·TLS 가 설정돼 있어야 GitHub 가 호출할 수 있다.
 
-시험: `tests/test_helm_chart.py`(환경 변수·비밀 마운트·`/github` 경로·기본 꺼짐·필수 값). **실제 클러스터에는 설치해 보지 않았다.**
+서버 1대 설치(`scripts/install_server.sh`)에서는 Secret 을 만든 뒤 `ENABLE_GITHUB_APP=1 GITHUB_APP_ID=<숫자>` 로 켠다(선택: `GITHUB_APP_GATEWAY_URL`, `GITHUB_APP_CROSS_MODEL`). 비밀값은 Helm 값으로 넘기지 않는다.
+
+확인(2026-12-29): AWS EC2 1대(K3s)에 설치해 GitHub 웹훅 수신, 실패 로그 분류, PR 코멘트를 확인했다. 비루트 API 가 비공개 키를 읽도록 App 을 켠 경우에만 `fsGroup: 10001` 과 파일 모드 `0440` 을 준다(이전 `0400` 은 모든 웹훅에 500 을 냈다).
 
 ## 보안
 
@@ -98,7 +101,10 @@ api:
 
 - **D-1(fork PR 코멘트):** 기본은 분류·저장만 하고 코멘트를 게시하지 않는다(임시 기본값, 테스트 때 확정).
 - 웹훅을 요청 안에서 동기로 처리한다. 모델 호출이 길어 GitHub 의 응답 제한(10초)을 넘기면 GitHub 가 실패로 표시하고 재전송할 수 있다. 중복은 전달 기록과 (run, job) 고유 제약으로 막는다. 큐·백그라운드 처리는 아직 없다.
-- 실제 GitHub 에 설치해 확인하지 않았다(시험은 가짜 http·가짜 모델). 공개 주소(Zadara K3s HTTPS)와 배포·테스트 저장소 설치는 사용자 승인 후 한다.
+- 실제 GitHub 에서 확인한 범위(2026-12-29): 설치·저장소 동기화, 저장소별 프로젝트 연결, 연결 PR 2종(서버 데이터셋, 시작 파일), PR 점수 코멘트와 서버 업로드(무해한 변경 WARN, 분류기 결함 FAIL -25%p), 웹의 저장소·PR 이력, CI 실패 분류(`test_failure`)와 코멘트.
+- 처음 설치에서 실패 로그가 160자(러너 머리말)만 저장돼 분류가 늘 `unspecified_failure` 였다. 체크리스트 근거용 마스킹 함수를 재사용한 결함이었고 고쳤다.
+- 분류의 근거(evidence) 칸은 현재 프롬프트가 근거를 따로 돌려주지 않아 비어 있다.
+- 무료 조직 플랜의 비공개 저장소에서는 필수 검사(브랜치 보호)를 켤 수 없다. 머지 차단에는 공개 저장소이거나 유료 플랜이 필요하다.
 - 웹의 **저장소** 화면은 CI 실패 분류를 저장소·PR 별로 좁혀 보여 준다(PR 코멘트의 링크도 여기로 온다). 평가 결과와 분류 결과를 한 표로 묶지는 않는다.
 - 경로 1(프롬프트 출력 평가)과 경로 2 결과를 하나의 코멘트로 합치는 것(S-8)은 아직 없다. 각각 별도 코멘트다.
 

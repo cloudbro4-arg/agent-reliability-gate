@@ -4,7 +4,10 @@
 # 모델 게이트웨이(팀 키·예산)까지: sudo HOST=... GATEWAY_HOST=gateway.<HOST> ENABLE_GATEWAY=1 scripts/install_server.sh
 # 게시 이미지 대신 지금 받은 소스로 빌드해 설치: sudo HOST=... BUILD_IMAGES=1 scripts/install_server.sh
 #   (아직 태그를 올리지 않은 브랜치·main 을 시험할 때. 다시 실행할 때도 붙여야 게시 이미지로 돌아가지 않는다)
-# 켠 사실은 STATE_DIR 에 남아 다시 실행해도 유지된다. 끄려면 ENABLE_GATEWAY=0 을 명시한다.
+# GitHub App(웹에서 저장소 연결·CI 실패 분류)까지: 먼저 Secret arg-github-app(webhook-secret, private-key.pem, gateway-key)을 만들고
+#   sudo HOST=... ENABLE_GITHUB_APP=1 GITHUB_APP_ID=<숫자> [GITHUB_APP_GATEWAY_URL=https://api.upstage.ai] [GITHUB_APP_CROSS_MODEL=<모델>] scripts/install_server.sh
+#   절차: docs/github-app.md. 비밀값은 Helm 값으로 넘기지 않는다(Secret 에서만 읽는다)
+# 켠 사실은 STATE_DIR 에 남아 다시 실행해도 유지된다. 끄려면 ENABLE_GATEWAY=0 / ENABLE_GITHUB_APP=0 을 명시한다.
 set -euo pipefail
 
 STATE_DIR=${STATE_DIR:-/root}                                  # DB 비밀번호·관리자 토큰을 두는 곳(root 만 읽음)
@@ -85,6 +88,32 @@ else
   rm -f "$gateway_state"
 fi
 
+# GitHub App(선택). 비밀값은 미리 만든 Secret 에서만 읽는다. App id 와 모델 주소는 비밀이 아니라 STATE_DIR 에 남긴다
+github_state="$STATE_DIR/.arg-github-app"
+gh_enable=${ENABLE_GITHUB_APP:-}
+[ -n "$gh_enable" ] || { [ -s "$github_state" ] && gh_enable=1 || gh_enable=0; }
+github_args=()
+if [ "$gh_enable" = 1 ]; then
+  saved_id=""; saved_url=""; saved_cross=""
+  if [ -s "$github_state" ]; then read -r saved_id saved_url saved_cross < "$github_state" || true; fi
+  gh_id=${GITHUB_APP_ID:-$saved_id}
+  gh_url=${GITHUB_APP_GATEWAY_URL:-${saved_url:-https://api.upstage.ai}}
+  gh_cross=${GITHUB_APP_CROSS_MODEL-${saved_cross:--}}            # 비우려면 GITHUB_APP_CROSS_MODEL= 로 명시. 저장값 "-" 는 비어 있음
+  [ "$gh_cross" = "-" ] && gh_cross=""
+  [[ $gh_id =~ ^[0-9]+$ ]] || fail "GITHUB_APP_ID(숫자)를 지정하세요"
+  [[ $gh_url =~ ^https://[A-Za-z0-9.:/-]+$ ]] || fail "GITHUB_APP_GATEWAY_URL 형식이 틀렸습니다(https 주소)"
+  [[ $gh_cross =~ ^[A-Za-z0-9._:/-]*$ ]] || fail "GITHUB_APP_CROSS_MODEL 형식이 틀렸습니다"
+  kubectl -n arg get secret arg-github-app >/dev/null 2>&1 || fail "arg-github-app Secret 이 없습니다. 만드는 법: docs/github-app.md"
+  for key in webhook-secret 'private-key\.pem' gateway-key; do
+    [ -n "$(kubectl -n arg get secret arg-github-app -o "jsonpath={.data.$key}")" ] || fail "arg-github-app Secret 에 ${key//\\/} 키가 없습니다"
+  done
+  printf '%s %s %s\n' "$gh_id" "$gh_url" "${gh_cross:--}" > "$github_state"
+  github_args=(--set api.githubApp.enabled=true --set-string api.githubApp.appId="$gh_id" --set api.githubApp.gatewayUrl="$gh_url"
+               --set api.githubApp.crossModel="$gh_cross")
+else
+  rm -f "$github_state"
+fi
+
 image_args=()
 if [ "${BUILD_IMAGES:-0}" = 1 ]; then
   command -v docker >/dev/null || { apt-get update && apt-get install -y docker.io docker-buildx; }
@@ -104,7 +133,7 @@ node_ip=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="
 helm upgrade --install arg deploy/helm/arg -n arg -f deploy/providers/k3s/values.yaml \
   --set ingress.host="$HOST" --set api.publicOrigin="https://$HOST" \
   --set networkPolicy.kubeApiCidr="$node_ip/32" --set localPostgres.password="$(cat "$DB_PASSWORD_FILE")" \
-  ${gateway_args[@]+"${gateway_args[@]}"} ${image_args[@]+"${image_args[@]}"} --wait --timeout 15m
+  ${gateway_args[@]+"${gateway_args[@]}"} ${github_args[@]+"${github_args[@]}"} ${image_args[@]+"${image_args[@]}"} --wait --timeout 15m
 
 # 평가 Job 은 게이트웨이 마스터 키를 쓰지 않는다. 평가 전용 키를 처음 한 번 만든다(값은 화면에 찍지 않는다)
 if [ "$enable" = 1 ] && ! kubectl -n arg-eval get secret arg-eval-model-key >/dev/null 2>&1; then
@@ -119,6 +148,9 @@ cat <<EOF
   sudo k3s kubectl -n arg get secret arg-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d; echo
 API 관리자 토큰: $STATE_DIR/arg-admin-token (비밀번호 관리자에 옮긴 뒤 지우세요)
 EOF
+if [ "$gh_enable" = 1 ]; then
+  echo "GitHub App: 웹훅 주소 https://$HOST/github/webhook  (App id $gh_id)"
+fi
 if [ "$enable" = 1 ]; then
   echo "모델 게이트웨이: https://$(cat "$gateway_state")  (키와 예산은 웹의 'AI 키·예산' 에서 만듭니다)"
   echo "arg-litellm Secret 의 salt-key 를 안전한 곳에 따로 보관하세요. 잃으면 저장한 제공사 키를 복호화할 수 없습니다."

@@ -67,12 +67,20 @@ CONFIG_GLOBS = ["**/*.yaml", "**/*.yml", "**/*.env", "**/.env*", "**/*.ini", "**
 _ALLOW = re.compile(r"pragma:\s*allowlist\s+secret|arg:\s*allow-secret")
 
 
-def mask(text: str) -> str:
+def mask_text(text: str) -> str:
+    """Mask secrets and keep the whole text. Use this for logs and stored bodies."""
     out = text
     for _, rx in _SECRET_RES:
         out = rx.sub(lambda m: m.group(0)[:4] + "***(가림)", out)
-    out = _CONFIG_RX.sub(lambda m: m.group(0)[:m.start(1) - m.start(0)] + m.group(1)[:4] + "***(가림)", out)
-    return out[:160]
+    return _CONFIG_RX.sub(lambda m: m.group(0)[:m.start(1) - m.start(0)] + m.group(1)[:4] + "***(가림)", out)
+
+
+EXCERPT_CHARS = 160
+
+
+def mask(text: str) -> str:
+    """Masked short excerpt for a checklist finding (cut to EXCERPT_CHARS)."""
+    return mask_text(text)[:EXCERPT_CHARS]
 
 
 def _finding(f: diffparse.FileDiff, no: int, text: str) -> dict:
