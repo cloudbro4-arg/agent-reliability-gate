@@ -31,7 +31,7 @@ pip install -e . --no-deps "pyyaml==6.0.3"               # 비교·게이트·pr
 ### 1. 저장소에 있는 결과 두 개 비교
 ```bash
 mkdir -p out
-arg compare tests/fixtures/base.json tests/fixtures/head.json --out-dir out --name cmp
+arg compare examples/quickstart/base.json examples/quickstart/head.json --out-dir out --name cmp
 ```
 `out/cmp.json`, `out/cmp.md` 가 생긴다. 실측 결과: 정확도(correctness) 93.1% → 76.4%(-16.7%p, 악화), 호출당 비용 +78.8%, 지연은 흔들림 범위 안, 결과가 바뀐 케이스 6건.
 
