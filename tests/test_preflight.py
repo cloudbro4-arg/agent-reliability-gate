@@ -122,3 +122,16 @@ def test_enabled_flag(monkeypatch):
     assert not pf.enabled()
     monkeypatch.setenv("ARG_PREFLIGHT", "on")
     assert pf.enabled()
+
+
+def test_unavailable_cross_judge_warns_instead_of_stopping(monkeypatch):
+    """교차 판정은 없으면 런너가 건너뛴다. 사전 검증이 먼저 실행 전체를 멈추면 안 된다(#515)."""
+    monkeypatch.setattr(pf, "verify_model", lambda role, m, **kw: {"role": role, "model": m, "status": "unavailable", "reason": "목록에 없음"})
+    rep = pf.verify_roles({"cross_judge": "gpt-6-luna"})
+    assert rep["ok"] and any("cross_judge" in w for w in rep["warnings"])
+    assert not pf.verify_roles({"judge": "solar-pro4"})["ok"]
+
+
+def test_mismatched_cross_judge_still_stops(monkeypatch):
+    monkeypatch.setattr(pf, "verify_model", lambda role, m, **kw: {"role": role, "model": m, "status": "mismatch", "reason": "다른 모델"})
+    assert not pf.verify_roles({"cross_judge": "gpt-6-luna"})["ok"]

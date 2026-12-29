@@ -9,7 +9,7 @@
 - `match`        응답 식별자가 요청 이름이거나, 요청 이름 뒤에 버전·날짜가 붙은 형태(예: solar-pro4-260806)
 - `alias_only`   응답 식별자가 없거나 요청 이름 그대로라 실제 버전은 모른다. **경고만 하고 진행한다**(D-11)
 - `mismatch`     요청과 다른 모델이 응답했다고 제공사·게이트웨이가 알려 줌 -> 멈춤
-- `unavailable`  키 없음, 연결 실패, 목록에 없음, 인증 실패, 시험 호출 실패 -> 멈춤
+- `unavailable`  키 없음, 연결 실패, 목록에 없음, 인증 실패, 시험 호출 실패 -> 멈춤(교차 판정만은 경고하고 진행)
 
 재사용(D-13): (키를 담은 환경 변수 이름, 게이트웨이 주소, 역할, 모델) 조합으로 결과를 저장해 두고 시간 제한(`ARG_PREFLIGHT_TTL_S`,
 기본 3600초) 안에서는 시험 호출 없이 쓴다. 키 값·키 해시는 저장하지 않는다.
@@ -119,9 +119,12 @@ def verify_roles(roles: dict[str, str | None], **kw) -> dict:
     """{역할: 모델} 전부를 검증한다. 같은 모델이 여러 역할이면 역할마다 따로 적는다(캐시 때문에 시험 호출은 역할 수만큼 나가지 않을 수 있다).
     반환: {ok, results, stopped, warnings}."""
     results = [verify_model(role, m, **kw) for role, m in roles.items() if m and not judges.is_off(m)]
-    stopped = [r for r in results if r["status"] in STOP]
+    # 교차 판정은 선택 기능이라 못 쓰면 런너가 건너뛴다(cross_status=unavailable). 다른 모델이 응답하는 mismatch 는 그대로 멈춘다.
+    skipped = [r for r in results if r["role"] == "cross_judge" and r["status"] == "unavailable"]
+    stopped = [r for r in results if r["status"] in STOP and r not in skipped]
     return {"ok": not stopped, "results": results, "stopped": stopped,
-            "warnings": [f"{r['role']} `{r['model']}`: {r['warning']}" for r in results if r.get("warning")]}
+            "warnings": [f"{r['role']} `{r['model']}`: {r['warning']}" for r in results if r.get("warning")]
+            + [f"{r['role']} `{r['model']}`: 쓸 수 없어 교차 판정 없이 진행 — {r.get('reason', '')}" for r in skipped]}
 
 
 def render_stop(report: dict) -> str:
