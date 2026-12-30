@@ -23,7 +23,7 @@ export interface TrendPoint {
   dataset_digest: string | null; policy_version: string | null
 }
 export interface GithubRepoRow { id: string; full_name: string; private: boolean; active: boolean; project: string | null; setup_pr_number: number | null }
-export interface FailureRow { id: string; repo: string; pr_number: number | null; job_name: string; label: string | null; status: string; evidence: string; human_review_needed: boolean; created_at: string | null }
+export interface FailureRow { id: string; repo: string; pr_number: number | null; job_name: string; label: string | null; status: string; evidence: string; evidence_in_log?: boolean | null; human_review_needed: boolean; created_at: string | null }
 export interface SetupBody { repository_id: string; dataset_id?: string; policy_id?: string; task?: string; entry: string; confirm_public_cases: boolean }
 export interface SetupPreview { repo: string; public: boolean; files: { path: string; content: string; truncated: boolean }[] }
 export interface PromptRow { id: string; name: string; version: number; body: string }

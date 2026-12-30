@@ -106,7 +106,7 @@ def sync_repositories(request: Request, principal=Depends(get_principal), db: Se
 def _failure_out(f: GithubFailure) -> dict:
     c = f.classification or {}
     return {"id": str(f.id), "repo": f.repo_full_name, "pr_number": f.pr_number, "job_name": f.job_name, "label": f.label, "status": f.status,
-            "evidence": str(c.get("evidence") or "")[:600], "human_review_needed": f.human_review_needed, "head_sha": f.head_sha,
+            "evidence": str(c.get("evidence") or "")[:600], "evidence_in_log": c.get("evidence_in_log"), "human_review_needed": f.human_review_needed, "head_sha": f.head_sha,
             "created_at": f.created_at.isoformat() if f.created_at else None}
 
 

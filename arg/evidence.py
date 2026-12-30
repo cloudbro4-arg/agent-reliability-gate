@@ -40,6 +40,11 @@ def _json_answer_as_text(output: str) -> str:
     return f"{j.get('label', '')}\nEvidence: {ev}"
 
 
+def answer_text(output: str) -> str:
+    """Public name for the JSON-to-text rewrite (used by the CI failure classifier, #559)."""
+    return _json_answer_as_text(output)
+
+
 def quotes(output: str) -> list[str]:
     """2행 이후(Evidence: 뒤)에서 인용 조각을 뽑는다. 따옴표로 감싼 조각이 있으면 그것들, 없으면 줄 전체.
     JSON 한 줄 답({"label", "evidence"})은 같은 형식으로 바꿔 읽는다."""
