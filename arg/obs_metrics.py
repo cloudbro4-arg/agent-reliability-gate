@@ -127,11 +127,41 @@ def series_label(metric_labels: dict, group_by: str | None, fallback: str) -> st
     return str(metric_labels.get(group_by) or fallback) if group_by else fallback
 
 
-# The original fixed panels, kept as the read-only built-in dashboard.
-DEFAULT_PANELS = (
-    {"title": "요청률(경로별)", "metric": "request_rate", "group_by": "route", "filters": {}, "window": None},
-    {"title": "p95 지연(경로별)", "metric": "latency_p95", "group_by": "route", "filters": {}, "window": None},
-    {"title": "5xx 에러 비율", "metric": "error_ratio", "group_by": None, "filters": {}, "window": None},
-    {"title": "release 결정(1h, 결정별)", "metric": "gate_decisions", "group_by": "decision", "filters": {}, "window": "1h"},
-    {"title": "평가 실행(1h, 상태별)", "metric": "eval_runs", "group_by": "status", "filters": {}, "window": "1h"},
+def _p(title, metric, group_by=None, window=None, filters=None):
+    return {"title": title, "metric": metric, "group_by": group_by, "filters": filters or {}, "window": window}
+
+
+# Built-in dashboards: read-only, shown on every install, copied to make an editable one. "default" is the original panel set.
+DEFAULT_DASHBOARDS = (
+    {"id": "default", "name": "개요", "panels": (
+        _p("요청률(경로별)", "request_rate", "route"), _p("p95 지연(경로별)", "latency_p95", "route"),
+        _p("5xx 에러 비율", "error_ratio"), _p("release 결정(1h, 결정별)", "gate_decisions", "decision", "1h"),
+        _p("평가 실행(1h, 상태별)", "eval_runs", "status", "1h"))},
+    {"id": "default-api", "name": "API 상태", "panels": (
+        _p("API 수집 상태", "api_up"), _p("요청률(상태 코드별)", "request_rate", "status"),
+        _p("5xx 에러 비율(경로별)", "error_ratio", "route"), _p("지연 p50", "latency_p50"),
+        _p("지연 p95", "latency_p95"), _p("지연 p99", "latency_p99"))},
+    {"id": "default-gate", "name": "게이트·평가", "panels": (
+        _p("release 결정(24h, 결정별)", "gate_decisions", "decision", "24h"),
+        _p("release 결정(24h, 모드별)", "gate_decisions", "mode", "24h"),
+        _p("차단된 결정(24h)", "gate_blocked", window="24h"),
+        _p("평가 실행(24h, 상태별)", "eval_runs", "status", "24h"),
+        _p("평가 실행 시간 p95(24h)", "eval_duration_p95", window="24h"))},
+)
+DEFAULT_PANELS = DEFAULT_DASHBOARDS[0]["panels"]
+
+
+def _r(name, metric, op, threshold, for_minutes, severity, group_by=None, window=None, filters=None, no_data="ok"):
+    return {"name": name, "metric": metric, "group_by": group_by, "filters": filters or {}, "window": window, "op": op,
+            "threshold": threshold, "for_minutes": for_minutes, "severity": severity, "no_data": no_data}
+
+
+# Default alert rules, added once on a new install (arg/alerts.seed_defaults). Thresholds are starting points, not tuned values.
+DEFAULT_RULES = (
+    _r("API 수집 끊김", "api_up", "<", 1, 2, "critical", no_data="firing"),
+    _r("5xx 에러 많음", "error_ratio", ">", 0.05, 5, "critical"),
+    _r("API 응답 느림(p95)", "latency_p95", ">", 2.0, 10, "warning", group_by="route"),
+    _r("PR 차단 급증", "gate_blocked", ">", 5, 0, "warning", window="1h"),
+    _r("평가 실행 실패", "eval_runs", ">", 2, 0, "warning", window="1h", filters={"status": "failed"}),
+    _r("평가 실행 느림(p95)", "eval_duration_p95", ">", 900, 0, "warning", window="1h"),
 )

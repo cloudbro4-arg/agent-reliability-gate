@@ -56,7 +56,14 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
         from .. import alerts
         link = f"{settings.public_origin}/?tab=observability" if settings.public_origin else None
         query = alerts.http_query(settings.prometheus_url)
-        jobs.append((lambda db: alerts.evaluate_all(db, query, link=link), 60.0))
+        seeded = []
+
+        def alert_job(db):
+            if not seeded:                 # default rules once per install, on the worker thread (never in a request)
+                alerts.seed_defaults(db)
+                seeded.append(True)
+            alerts.evaluate_all(db, query, link=link)
+        jobs.append((alert_job, 60.0))
     app.state.notifier = notify.Worker(app.state.session_factory,
                                        periodic=lambda db: gateway.check_budgets(db, app.state.gateway_admin), jobs=jobs)
     if settings.notify_worker:

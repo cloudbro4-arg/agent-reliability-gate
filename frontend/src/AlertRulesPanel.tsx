@@ -31,6 +31,11 @@ export function AlertRulesPanel({ catalog, admin }: { catalog: ObsCatalog; admin
   }, [])
   useEffect(() => { void load() }, [load])
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); await load() } catch (e) { setMsg(errText(e)) } }
+  const [note, setNote] = useState('')
+  const restore = async () => {
+    try { const r = await api.restoreDefaultAlerts(); await load(); setNote(r.added ? `기본 규칙 ${r.added}개를 추가했습니다.` : '빠진 기본 규칙이 없습니다.') }
+    catch (e) { setMsg(errText(e)) }
+  }
   const unit = (r: { metric: string }) => catalog.metrics.find((m) => m.id === r.metric)?.unit ?? ''
   const title = (r: { metric: string }) => catalog.metrics.find((m) => m.id === r.metric)?.title ?? r.metric
   const showHistory = async (r: AlertRuleRow) => {
@@ -65,7 +70,13 @@ export function AlertRulesPanel({ catalog, admin }: { catalog: ObsCatalog; admin
             </tbody>
           </table>
         )}
-        <p className="note">1분마다 평가합니다. 발생·해소 알림은 &apos;알림&apos; 화면에서 <code>관측 알림 발생</code>·<code>관측 알림 해소</code>를 구독한 채널로 갑니다.</p>
+        {admin && (
+          <div className="row-actions">
+            <button type="button" className="btn-ghost" onClick={() => void restore()}>기본 규칙 다시 추가</button>
+            {note && <span role="status" className="muted">{note}</span>}
+          </div>
+        )}
+        <p className="note">1분마다 평가합니다. 새 설치에는 기본 규칙 6개(API 수집 끊김, 5xx 에러, 응답 지연, PR 차단 급증, 평가 실패·지연)가 들어 있고 기준값은 바꿀 수 있습니다. 발생·해소 알림은 &apos;알림&apos; 화면에서 <code>관측 알림 발생</code>·<code>관측 알림 해소</code>를 구독한 채널로 갑니다.</p>
       </Panel>
       {history && (
         <Panel title={`이력: ${history.rule.name}`} aside={<button type="button" className="btn-ghost" onClick={() => setHistory(null)}>닫기</button>}>

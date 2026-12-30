@@ -5,6 +5,13 @@ import type { FormEvent } from 'react'
 import { ApiError, api, type NotificationChannel, type NotificationMeta } from './api'
 import { EmptyLine, PageHeader, Panel, Split } from './layout'
 
+// Where each service hands out an incoming-webhook URL (#565 follow-up). Shown under the URL field.
+const WEBHOOK_HOWTO: Record<string, string> = {
+  slack: 'api.slack.com/apps → 앱 만들기 → Incoming Webhooks 켜기 → Add New Webhook → 채널 선택 후 URL 복사',
+  discord: '채널 설정 → 연동 → 웹후크 → 새 웹후크 → 웹후크 URL 복사(그 채널의 웹후크 관리 권한 필요)',
+  google_chat: '스페이스 이름 → 앱 및 통합 → 웹훅 관리 → 웹훅 추가 → URL 복사',
+}
+
 const errText = (e: unknown) => (e instanceof ApiError ? `${e.message} (HTTP ${e.status})` : e instanceof Error ? e.message : String(e))
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const POLLS = 20
@@ -107,6 +114,7 @@ export default function NotificationsScreen({ pollMs = 1000 }: { pollMs?: number
                   placeholder={`${prefix}…`} aria-describedby="notify-url-help" onChange={(e) => setForm({ ...form, url: e.target.value })} />
                 <span id="notify-url-help" className="note">
                   {form.id ? '바꿀 때만 입력합니다. 비워 두면 기존 URL 을 유지합니다.' : '암호화해 저장하며 다시 표시하지 않습니다.'}
+                  {!form.id && WEBHOOK_HOWTO[form.kind] && <> 만드는 법: {WEBHOOK_HOWTO[form.kind]}</>}
                 </span>
               </div>
               <fieldset className="notify-events">
