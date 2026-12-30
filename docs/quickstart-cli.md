@@ -82,7 +82,7 @@ ARG 는 Trivy 를 포함하지 않는다([vuln-scan.md](vuln-scan.md)). 설치�
 
 ## PR 평가를 처음 붙이는 순서
 ```powershell
-pip install "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.3"
+pip install "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.4"
 ```
 ```powershell
 arg init --entry myapp.classify:run
