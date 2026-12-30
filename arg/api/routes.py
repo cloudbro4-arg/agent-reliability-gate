@@ -958,8 +958,13 @@ def _notify_decision(ctx: Ctx, d: ReleaseDecision, policy_row: Policy, origin: s
         return 0
     event = f"gate.{d.decision.value}"
     title = notify.EVENTS[event] + (" · 관찰 모드(차단 안 함)" if d.mode == "observe" else "")
+    reasons = [str(r) for r in (d.reasons or [])][:3]
+    fields = [["결정", d.decision.value], ["모드", "관찰(차단 안 함)" if d.mode == "observe" else "적용(병합 차단)"],
+              ["정책", f"{policy_row.name} v{policy_row.version}"]]
+    link = f"{origin}/?project={ctx.project.slug}&tab=comparisons" if origin else None
     return notify.notify(ctx.db, event, {"title": title, "severity": "critical" if d.decision == Decision.fail else "warning",
-                                         "project": f"{ctx.project.name} ({ctx.project.slug})", "link": f"{origin}/" if origin else None},
+                                         "project": f"{ctx.project.name} ({ctx.project.slug})", "link": link,
+                                         "summary": " / ".join(reasons)[:500] if reasons else "", "fields": fields},
                          dedup_key=f"{event}:{d.comparison_id}:{policy_row.id}")
 
 

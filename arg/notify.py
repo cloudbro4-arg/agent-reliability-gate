@@ -209,38 +209,105 @@ def notify(db: Session, event: str, payload: dict, dedup_key: str | None = None,
 def queue_test(db: Session, ch: NotificationChannel) -> NotificationDelivery:
     now = _now()
     row = NotificationDelivery(channel_id=ch.id, event=TEST_EVENT, next_attempt_at=now, created_at=now,
-                               payload={"title": "ARG 테스트 알림", "severity": "info", "project": None, "link": None, "at": now.isoformat()})
+                               payload={"title": "ARG 테스트 알림", "severity": "info", "project": None, "link": None, "at": now.isoformat(),
+                                        "summary": "이 채널로 ARG 알림이 옵니다. 실제 알림에는 조건, 현재 값, 대상이 함께 표시됩니다.",
+                                        "fields": [["채널", ch.name], ["구독", f"{len(ch.events or [])}종"]]})
     db.add(row)
     db.flush()
     return row
 
 
 # ----------------------------------------------------------------------------- message formats
+ICON = {"critical": "🔴", "warning": "🟠", "info": "🔵"}
+RESOLVED_ICON = "✅"
+FOOTER = "ARG · Agent Reliability Gate"
+MAX_FIELDS = 6
+
+
+def _zone():
+    """ARG_NOTIFY_TZ (IANA name, e.g. Asia/Seoul) for the time shown in messages. Unknown names fall back to UTC."""
+    import os
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    name = os.environ.get("ARG_NOTIFY_TZ", "").strip() or "UTC"
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return dt.timezone.utc
+
+
+def _when(at: str | None) -> str:
+    if not at:
+        return "-"
+    t = dt.datetime.fromisoformat(at).astimezone(_zone())
+    return t.strftime("%Y-%m-%d %H:%M ") + (t.tzname() or "UTC")
+
+
+def _parts(payload: dict) -> dict:
+    """Normalised message parts shared by every channel kind. Values are plain text; each format escapes them itself."""
+    sev_key = payload.get("severity") if payload.get("severity") in SEVERITY else "info"
+    severity, color = SEVERITY[sev_key]
+    resolved = payload.get("status") == "resolved"
+    fields = [(str(k)[:40], str(v)[:300]) for k, v in (payload.get("fields") or [])[:MAX_FIELDS]]
+    project = payload.get("project")
+    meta = [("심각도", severity), *([("프로젝트", str(project)[:300])] if project else []), ("시각", _when(payload.get("at")))]
+    return {"title": str(payload.get("title") or "ARG 알림")[:200], "icon": RESOLVED_ICON if resolved else ICON[sev_key],
+            "color": 0x3DBB82 if resolved else color, "severity": severity, "summary": str(payload.get("summary") or "")[:500],
+            "fields": fields, "meta": meta, "link": payload.get("link")}
+
+
+def _slack(p: dict) -> dict:
+    def esc(s: str) -> str:      # stops <!channel>-style control sequences from user-chosen names
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    # header is plain_text (no mrkdwn); angle brackets are swapped anyway so no client ever reads a <!channel> control sequence
+    head = f"{p['icon']} {p['title']}".replace("<", "‹").replace(">", "›")[:150]
+    blocks: list[dict] = [{"type": "header", "text": {"type": "plain_text", "text": head, "emoji": True}}]
+    if p["summary"]:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": esc(p["summary"])}})
+    if p["fields"]:
+        blocks.append({"type": "section", "fields": [{"type": "mrkdwn", "text": f"*{esc(k)}*\n{esc(v)}"} for k, v in p["fields"]]})
+    if p["link"]:
+        blocks.append({"type": "actions", "elements": [{"type": "button", "text": {"type": "plain_text", "text": "대시보드 열기"}, "url": p["link"]}]})
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": esc("  ·  ".join(f"{k} {v}" for k, v in p["meta"]) + f"  ·  {FOOTER}")}]})
+    return {"text": esc(f"{p['icon']} [{p['severity']}] {p['title']}"), "attachments": [{"color": f"#{p['color']:06X}", "blocks": blocks}]}
+
+
+def _discord(p: dict, at: str | None) -> dict:
+    embed: dict = {"title": f"{p['icon']} {p['title']}"[:256], "color": p["color"],
+                   "fields": [{"name": k, "value": v or "-", "inline": True} for k, v in [*p["fields"], *p["meta"][:-1]]],
+                   "footer": {"text": FOOTER}}
+    if p["summary"]:
+        embed["description"] = p["summary"]
+    if at:
+        embed["timestamp"] = at
+    if p["link"]:
+        embed["url"] = p["link"]
+        embed["description"] = (embed.get("description", "") + f"\n\n[대시보드 열기]({p['link']})").strip()
+    return {"embeds": [embed], "allowed_mentions": {"parse": []}}
+
+
+def _google_chat(p: dict) -> dict:
+    e = html.escape
+    widgets: list[dict] = []
+    if p["summary"]:
+        widgets.append({"textParagraph": {"text": e(p["summary"])}})
+    widgets += [{"decoratedText": {"topLabel": e(k), "text": e(v)}} for k, v in [*p["fields"], *p["meta"]]]
+    if p["link"]:
+        widgets.append({"buttonList": {"buttons": [{"text": "대시보드 열기", "onClick": {"openLink": {"url": p["link"]}}}]}})
+    return {"cardsV2": [{"cardId": "arg-notification", "card": {
+        "header": {"title": e(f"{p['icon']} {p['title']}"), "subtitle": e(f"심각도: {p['severity']} · {FOOTER}")},
+        "sections": [{"widgets": widgets}]}}]}
+
+
 def format_message(kind: str, payload: dict) -> dict:
-    title = str(payload.get("title") or "ARG 알림")[:200]
-    severity, color = SEVERITY.get(payload.get("severity"), SEVERITY["info"])
-    link = payload.get("link")
-    at = payload.get("at")
-    when = dt.datetime.fromisoformat(at).astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if at else "-"
-    fields = [("심각도", severity), ("프로젝트", str(payload.get("project") or "-")[:300]), ("시각", when)]
+    """payload: title, severity, project, link, at; optional summary (one line), fields [[name, value], …] (up to 6) and
+    status ("resolved" turns the icon and colour green). Never put secrets, prompts or model responses in it."""
+    p = _parts(payload)
     if kind == "slack":
-        def esc(s: str) -> str:      # stops <!channel>-style control sequences from user-chosen names
-            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        lines = [f"*{esc(title)}*", *(f"{k}: {esc(v)}" for k, v in fields), *([f"<{link}|대시보드 열기>"] if link else [])]
-        return {"text": esc(f"[{severity}] {title}"), "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}}]}
+        return _slack(p)
     if kind == "discord":
-        embed = {"title": title, "color": color, "fields": [{"name": k, "value": v, "inline": True} for k, v in fields]}
-        if at:
-            embed["timestamp"] = at
-        if link:
-            embed.update(url=link, description=f"[대시보드 열기]({link})")
-        return {"embeds": [embed], "allowed_mentions": {"parse": []}}
+        return _discord(p, payload.get("at"))
     if kind == "google_chat":
-        widgets: list[dict] = [{"textParagraph": {"text": "<br>".join(html.escape(f"{k}: {v}") for k, v in fields)}}]
-        if link:
-            widgets.append({"buttonList": {"buttons": [{"text": "대시보드 열기", "onClick": {"openLink": {"url": link}}}]}})
-        return {"cardsV2": [{"cardId": "arg-notification",
-                             "card": {"header": {"title": title, "subtitle": f"심각도: {severity}"}, "sections": [{"widgets": widgets}]}}]}
+        return _google_chat(p)
     raise ValueError(f"unknown channel kind: {kind}")
 
 

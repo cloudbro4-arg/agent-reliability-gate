@@ -354,6 +354,7 @@ export const api = {
   updateAlertRule: (id: string, body: { enabled?: boolean; threshold?: number; for_minutes?: number; severity?: AlertSeverity }) =>
     call<AlertRuleRow>('PATCH', `/observability/alerts/${encodeURIComponent(id)}`, body),
   deleteAlertRule: (id: string) => call<{ deleted: boolean }>('DELETE', `/observability/alerts/${encodeURIComponent(id)}`, {}),
+  restoreDefaultAlerts: () => call<{ added: number }>('POST', '/observability/alerts/defaults', {}),
   alertEvents: (id: string) => call<AlertEventRow[]>('GET', `/observability/alerts/${encodeURIComponent(id)}/events`),
   previewAlertRule: (body: AlertRuleIn) => call<{ met: boolean | null; value: number | null; labels: string[] }>('POST', '/observability/alerts/preview', body),
   obsPanel: (id: string, range: string) => call<PanelData>('GET', `/observability/panels/${encodeURIComponent(id)}?range=${encodeURIComponent(range)}`),

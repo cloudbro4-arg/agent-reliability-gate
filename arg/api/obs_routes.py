@@ -169,12 +169,13 @@ def _dash_out(d: Dashboard) -> dict:
     return {"id": str(d.id), "name": d.name, "panels": d.panels, "builtin": False, "updated_by": d.updated_by, "updated_at": _iso(d.updated_at)}
 
 
-def _builtin() -> dict:
-    return {"id": DEFAULT_ID, "name": "기본", "panels": [dict(p) for p in om.DEFAULT_PANELS], "builtin": True, "updated_by": None, "updated_at": None}
+def _builtins() -> list[dict]:
+    return [{"id": d["id"], "name": d["name"], "panels": [dict(p) for p in d["panels"]], "builtin": True, "updated_by": None,
+             "updated_at": None} for d in om.DEFAULT_DASHBOARDS]
 
 
 def _get_dash(db: Session, did: str) -> Dashboard:
-    if did == DEFAULT_ID:
+    if did in {d["id"] for d in om.DEFAULT_DASHBOARDS}:
         raise HTTPException(409, "기본 대시보드는 바꿀 수 없다. 복사해서 편집하라")
     d = db.get(Dashboard, _uuid(did, "대시보드"))
     if d is None:
@@ -192,7 +193,7 @@ def _save(db: Session):
 
 @router.get("/dashboards")
 def list_dashboards(principal=Depends(get_principal), db: Session = Depends(get_db)):
-    return [_builtin(), *(_dash_out(d) for d in db.scalars(select(Dashboard).order_by(Dashboard.name)))]
+    return [*_builtins(), *(_dash_out(d) for d in db.scalars(select(Dashboard).order_by(Dashboard.name)))]
 
 
 @router.post("/dashboards", status_code=201)
@@ -291,6 +292,12 @@ def delete_alert(rid: str, principal: Principal = Depends(_admin), db: Session =
     db.delete(r)
     db.commit()
     return {"deleted": True}
+
+
+@router.post("/alerts/defaults")
+def restore_default_alerts(principal: Principal = Depends(_admin), db: Session = Depends(get_db)):
+    """Add the default rules that are missing by name (an admin deleted them and wants them back)."""
+    return {"added": al.seed_defaults(db, actor=principal.subject, force=True)}
 
 
 @router.get("/alerts/{rid}/events")

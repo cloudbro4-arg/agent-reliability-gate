@@ -6,7 +6,7 @@ export const LABEL_NAME: Record<string, string> = { route: '경로', status: '�
 export function fmtValue(n: number | null | undefined, unit: string): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '—'
   if (unit === 'ratio') return `${(n * 100).toFixed(1)}%`
-  if (unit === 's') return `${n.toFixed(3)}s`
+  if (unit === 's') return n >= 60 ? `${(n / 60).toFixed(1)}분` : `${n.toFixed(3)}s`
   if (unit === 'rps') return `${n.toFixed(2)}/s`
   return `${Number(n.toFixed(4))}`
 }

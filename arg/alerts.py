@@ -85,22 +85,27 @@ def _fmt(rule: AlertRule, v: float | None) -> str:
     if v is None:
         return "데이터 없음"
     unit = om.metric(rule.metric).unit
+    if unit == "s" and v >= 60:
+        return f"{v / 60:.1f}분"
     return f"{v * 100:.1f}%" if unit == "ratio" else f"{v:.3f}s" if unit == "s" else f"{v:.2f}/s" if unit == "rps" else f"{v:g}"
 
 
 def _send(db: Session, rule: AlertRule, kind: str, now: dt.datetime, link: str | None) -> None:
     db.add(AlertEvent(rule_id=rule.id, kind=kind, value=rule.last_value, labels=list(rule.last_labels or []), created_at=now))
     m = om.metric(rule.metric)
-    cond = f"{m.title} {rule.op} {_fmt(rule, rule.threshold)}"
-    where = f" · {', '.join(rule.last_labels)}" if rule.last_labels else ""
-    if kind == "firing":
-        title = f"알림 발생: {rule.name} ({cond}, 현재 {_fmt(rule, rule.last_value)}{where})"
-        severity = rule.severity
-    else:
-        title = f"알림 해소: {rule.name} ({cond}, 현재 {_fmt(rule, rule.last_value)})"
-        severity = "info"
+    window = f"({rule.window})" if m.windowed and rule.window else ""
+    cond = f"{m.title}{window} {rule.op} {_fmt(rule, rule.threshold)}" + (f", {rule.for_minutes}분 지속" if rule.for_minutes else "")
     fired = _aware(rule.last_fired_at) or now
-    notify.notify(db, f"alert.{kind}", {"title": title, "severity": severity, "project": None, "link": link},
+    fields = [["조건", cond], ["현재 값", _fmt(rule, rule.last_value)]]
+    if rule.last_labels:
+        fields.append(["대상", ", ".join(rule.last_labels)])
+    if kind == "firing":
+        title, severity, summary = f"알림 발생: {rule.name}", rule.severity, f"{m.title} 이(가) 기준을 넘었습니다."
+    else:
+        mins = max(1, round((now - fired).total_seconds() / 60))
+        title, severity, summary = f"알림 해소: {rule.name}", rule.severity, f"기준 안으로 돌아왔습니다(발생 후 약 {mins}분)."
+    notify.notify(db, f"alert.{kind}", {"title": title, "severity": severity, "project": None, "link": link, "summary": summary,
+                                        "fields": fields, "status": "resolved" if kind == "resolved" else "firing"},
                   dedup_key=f"alert:{rule.id}:{kind}:{fired.isoformat()}", now=now)
 
 
@@ -148,6 +153,25 @@ def resolve(db: Session, rule: AlertRule, now: dt.datetime | None = None, link: 
     """Send "resolved" for a firing rule that is being disabled, so the channel does not keep an open alert."""
     if rule.state == "firing":
         _send(db, rule, "resolved", now or _now(), link)
+
+
+SEED_ACTION = "alert_rule.defaults"
+
+
+def seed_defaults(db: Session, actor: str = "system", force: bool = False) -> int:
+    """Add the default rules (obs_metrics.DEFAULT_RULES) that are missing by name. Without `force` this runs only once per
+    install (marked by an audit record), so rules an admin deleted do not come back on restart. Commits."""
+    from .api import audit
+    from .db.models import AuditLog
+    if not force and db.scalar(select(AuditLog.id).where(AuditLog.action == SEED_ACTION).limit(1)) is not None:
+        return 0
+    have = set(db.scalars(select(AlertRule.name)))
+    added = [r for r in om.DEFAULT_RULES if r["name"] not in have]
+    for r in added:
+        db.add(AlertRule(**r, created_by=actor, last_labels=[]))
+    audit.record(db, actor, SEED_ACTION, "alert_rule", None, detail={"added": [r["name"] for r in added]})
+    db.commit()
+    return len(added)
 
 
 def evaluate_all(db: Session, query: Query, now: dt.datetime | None = None, link: str | None = None,

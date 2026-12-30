@@ -164,7 +164,10 @@ def _alert(db: Session, table, row, info: dict, label: str) -> int:
     period = str(info.get("budget_reset_at") or "no-reset")[:40] + f":{limit:g}"
     if not _claim(db, table, row.id, column, period[:64]):
         return 0
-    notify.notify(db, event, {"title": f"{notify.EVENTS[event]} ${spend:.4f} / ${limit:.4f}", "project": label, "link": None,
+    pct = spend / limit * 100
+    notify.notify(db, event, {"title": notify.EVENTS[event], "project": label, "link": None,
+                              "summary": "한도를 넘은 키·프로젝트의 호출은 게이트웨이가 거절합니다." if event == "budget.exceeded" else "",
+                              "fields": [["지출", f"${spend:.4f}"], ["한도", f"${limit:.4f}"], ["사용률", f"{pct:.0f}%"]],
                               "severity": "critical" if event == "budget.exceeded" else "warning"},
                   dedup_key=f"{event}:{row.id}:{period}"[:200])
     return 1
