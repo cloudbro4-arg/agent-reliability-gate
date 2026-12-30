@@ -54,13 +54,13 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 | 평가 실행: Kubernetes Job | Validated(단일 노드) | 로컬 k3d + Zadara 단일 노드 K3s 에서 API 가 RBAC(arg-api-eval-jobs Role)로 평가 Job 을 실제 생성·스케줄·실행함을 확인. AWS EC2 단일 노드 새 설치에서도 웹 실행 탭의 평가가 Job 으로 돌아 12/12 정답(2026-12-30). 멀티 노드·HA 는 범위 밖 |
 | 평가 실행: 로컬 프로세스 | 시험·개발 보조 | 계획서는 Kubernetes Job만 배포 경로로 둔다. LocalExecutor는 시험용이며 기본 실행기는 `noop` |
 | ARG Web (React + Vite PWA, API 모드) | Preview | vitest 145개(2026-12-30 실측). AWS 새 설치에서 브라우저 자동화로 #517 7단계 확인(멤버 화면은 그 뒤 추가, #560). 설치 가능성은 재측정하지 않음 |
-| Monitoring (`/metrics`, JSON 로그, OTLP trace) | Preview | 라벨과 비밀값·본문 부재 시험. 실제 OTLP collector는 쓰지 않음 |
+| Monitoring (`/metrics`, JSON 로그, OTLP trace) | Preview | Zadara 에서 번들 Prometheus 가 `arg-api` 를 수집 중(target up, 요청·지연·평가 실행·결정 지표 확인, 2026-12-30). OTLP trace 는 OpenTelemetry Collector 0.167 로 실제 수신 확인(라우트·프로젝트 속성, 토큰·본문 없음). [docs/monitoring.md](docs/monitoring.md) |
 | OCI 이미지(api/eval/web/pg-client) | Validated(단일 노드) | GHCR 게시, Trivy HIGH·CRITICAL 0(수정 가능 기준), cosign keyless 서명·SBOM attestation 검증, Zadara 에 digest 고정 배포(2026-12-10, Helm rev 53). [docs/image-supply-chain.md](docs/image-supply-chain.md) |
 | Helm 차트 `deploy/helm/arg` (Web/API/마이그레이션 hook/Job RBAC/NetworkPolicy/백업 CronJob/번들 PostgreSQL) | Validated(단일 노드) | **로컬 OrbStack K8s + Zadara 단일 노드 K3s 양쪽**에서 `helm install/upgrade` → migrate-job(alembic, 0022) → API/Web Running → `/readyz` database:true → `scripts/e2e.py` 38/38 확인(2026-12-10). Zadara 는 공개 HTTPS URL(Ingress) 경유, 클러스터 밖 DB VM, `sslmode=verify-full`. **단일 노드 한정**(멀티 노드·HA·관리형 K8s 는 범위 밖). 한계: [docs/infra-design.md](docs/infra-design.md) |
 | 이미지 게시 워크플로 `publish-images.yml` | Preview | 수동 실행으로 release-gate → 게시·스캔·서명까지 성공(run 48561460868). 자동 배포 job 은 꺼 둠 |
 | 모델 게이트웨이(LiteLLM Proxy, 선택 설치) | Preview | AWS 새 설치에서 웹 평가가 게이트웨이를 거쳐 호출되고, 팀원 키는 허용 모델 밖 403·예산 초과 422 로 거절됨(2026-12-30, #517). [docs/model-gateway.md](docs/model-gateway.md) |
 | GitHub App(CI 실패 분류, 연결 PR) | Preview | 비공개 테스트 저장소 2개에 실제 설치해 웹훅·분류·근거·PR 코멘트 확인(#506, #555, #561) |
-| Job 안의 Langfuse 실제 호출 | **Planned** | 구현·검증 없음 |
+| Langfuse 연동 | 선택(CLI 만) | 데이터셋·프롬프트 버전·사람 검토 큐·점수 설정·관측 화면은 ARG 안에 직접 만들어 Langfuse 없이 동작한다(#46). `arg run` 의 trace 전송만 선택 어댑터로 남겼고, 서버 평가 Job 에는 넣지 않는다 |
 | OIDC 로그인, 고가용성(HA) | 범위 밖 | v0.1 은 이메일·비밀번호 로그인과 단일 노드만 다룬다. 필요해지면 이슈로 다시 연다 |
 
 실행 방법은 [docs/runbook.md](docs/runbook.md), **설치 후 첫 사용은 [docs/getting-started.md](docs/getting-started.md)**, **배포(로컬·클라우드·기존 DB/모니터링 연결)는 [docs/deployment.md](docs/deployment.md)**, provider별 절차는 [provider 가이드](docs/cloud/README.md), 보안 규칙과 한계는 [SECURITY.md](SECURITY.md), 라이선스 점검 목록은 [docs/license-notes.md](docs/license-notes.md)를 보세요. 저장소에는 위 구현과 함께 [인프라 설계](docs/infra-design.md)가 있습니다. PostgreSQL 이미지 CVE 재검사 결과와 백업용 클라이언트 이미지는 [docs/image-supply-chain.md](docs/image-supply-chain.md) 2절에 있습니다.

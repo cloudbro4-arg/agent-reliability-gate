@@ -2,7 +2,7 @@
 
 ARG 는 **표준 형식으로 내보내기만 합니다.** 수집·저장·시각화는 이미 쓰는 관측 서비스(또는 직접 구성한 스택)가 맡습니다. 특정 벤더 SDK 에 의존하지 않습니다.
 
-> 검증 범위: `/metrics` 형식·라벨·민감정보 부재는 자동 시험(`tests/api/test_telemetry.py`)으로 확인했고, OTLP 는 **인메모리 exporter 로 span 내용만** 확인했습니다. 실제 수집기·벤더 서비스로의 전송은 이 저장소에서 **확인하지 못했습니다**(Zadara 에도 수집 스택은 아직 배포되어 있지 않습니다, 이슈 #49).
+> 검증 범위(2026-12-30): `/metrics` 형식·라벨·민감정보 부재는 자동 시험(`tests/api/test_telemetry.py`)으로 확인했습니다. Zadara 에서는 번들 Prometheus(`observability.prometheus.enabled=true`)가 `arg-api` 를 수집하고(target up), 웹 '관측' 탭이 API 프록시로 같은 Prometheus 를 읽습니다(#49). OTLP trace 는 OpenTelemetry Collector 0.167(OTLP/HTTP receiver)로 실제 수신해 `service.name=arg-api`, `http.route`, `http.response.status_code`, `arg.project` 속성을 확인했고 토큰·본문이 없는 것도 확인했습니다. 벤더 SaaS(Grafana Cloud, Datadog 등)로의 전송은 확인하지 않았습니다.
 
 ## 1. 내보내는 것
 | 신호 | 형식 | 켜는 방법 | 내용 |
