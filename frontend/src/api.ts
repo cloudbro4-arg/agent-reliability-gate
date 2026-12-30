@@ -85,6 +85,24 @@ export interface PanelCatalog { configured: boolean; panels: PanelMeta[]; ranges
 export interface PanelSeries { label: string; points: [number, string | number][] }
 export interface PanelData { panel: string; title: string; unit: string; range: string; step: number; series: PanelSeries[] }
 
+// 편집 대시보드·알림 규칙(#565). 패널은 지표 id·묶음·필터만 담는다(PromQL 은 서버가 만든다).
+export interface MetricMeta { id: string; title: string; unit: string; group_by: string[]; filters: string[]; windowed: boolean; description: string }
+export interface ObsCatalog { configured: boolean; metrics: MetricMeta[]; windows: string[]; ranges: string[]; default_range: string }
+export interface PanelSpec { title: string; metric: string; group_by: string | null; filters: Record<string, string>; window: string | null }
+export interface DashboardRow { id: string; name: string; panels: PanelSpec[]; builtin: boolean; updated_by: string | null; updated_at: string | null }
+export interface QueryData { metric: string; unit: string; range: string; step: number; series: PanelSeries[] }
+export type AlertOp = '>' | '>=' | '<' | '<='
+export type AlertSeverity = 'critical' | 'warning' | 'info'
+export interface AlertRuleIn {
+  name: string; metric: string; group_by: string | null; filters: Record<string, string>; window: string | null
+  op: AlertOp; threshold: number; for_minutes: number; severity: AlertSeverity; no_data: 'ok' | 'firing'; enabled?: boolean
+}
+export interface AlertRuleRow extends AlertRuleIn {
+  id: string; enabled: boolean; state: 'ok' | 'pending' | 'firing' | 'nodata' | 'error' | 'disabled'; last_value: number | null
+  last_labels: string[]; last_error: string | null; last_evaluated_at: string | null; last_fired_at: string | null
+}
+export interface AlertEventRow { kind: 'firing' | 'resolved'; value: number | null; labels: string[]; at: string }
+
 export interface ApiKeyRow {
   id: string; subject: string; masked: string; scope: string; created_by: string
   created_at: string; last_used_at: string | null; expires_at: string | null; revoked_at: string | null; active: boolean
@@ -318,6 +336,26 @@ export const api = {
     call<QueueItemRow>('POST', `${p(s)}/queues/${qid}/items/${iid}/complete`, body),
   // 관측(#96) — 프로젝트 경계 밖(플랫폼 지표). 로그인 필요.
   obsPanels: () => call<PanelCatalog>('GET', '/observability/panels'),
+  obsMetrics: () => call<ObsCatalog>('GET', '/observability/metrics'),
+  obsQuery: (spec: PanelSpec, range: string) => {
+    const q = new URLSearchParams({ metric: spec.metric, range })
+    if (spec.group_by) q.set('group_by', spec.group_by)
+    if (spec.window) q.set('window', spec.window)
+    Object.entries(spec.filters).forEach(([k, v]) => q.append('filter', `${k}:${v}`))
+    return call<QueryData>('GET', `/observability/query?${q.toString()}`)
+  },
+  dashboards: () => call<DashboardRow[]>('GET', '/observability/dashboards'),
+  createDashboard: (body: { name: string; panels: PanelSpec[] }) => call<DashboardRow>('POST', '/observability/dashboards', body),
+  updateDashboard: (id: string, body: { name: string; panels: PanelSpec[] }) =>
+    call<DashboardRow>('PUT', `/observability/dashboards/${encodeURIComponent(id)}`, body),
+  deleteDashboard: (id: string) => call<{ deleted: boolean }>('DELETE', `/observability/dashboards/${encodeURIComponent(id)}`, {}),
+  alertRules: () => call<AlertRuleRow[]>('GET', '/observability/alerts'),
+  createAlertRule: (body: AlertRuleIn) => call<AlertRuleRow>('POST', '/observability/alerts', body),
+  updateAlertRule: (id: string, body: { enabled?: boolean; threshold?: number; for_minutes?: number; severity?: AlertSeverity }) =>
+    call<AlertRuleRow>('PATCH', `/observability/alerts/${encodeURIComponent(id)}`, body),
+  deleteAlertRule: (id: string) => call<{ deleted: boolean }>('DELETE', `/observability/alerts/${encodeURIComponent(id)}`, {}),
+  alertEvents: (id: string) => call<AlertEventRow[]>('GET', `/observability/alerts/${encodeURIComponent(id)}/events`),
+  previewAlertRule: (body: AlertRuleIn) => call<{ met: boolean | null; value: number | null; labels: string[] }>('POST', '/observability/alerts/preview', body),
   obsPanel: (id: string, range: string) => call<PanelData>('GET', `/observability/panels/${encodeURIComponent(id)}?range=${encodeURIComponent(range)}`),
   usage: (s: string, group = 'team,agent') => call<UsageResponse>('GET', `${p(s)}/usage?group=${encodeURIComponent(group)}`),
   // API 키(#60, CI/머신 인증). 프로젝트 경계 밖, 호출자 기준.

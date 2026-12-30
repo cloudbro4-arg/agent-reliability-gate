@@ -39,7 +39,8 @@ KINDS = {
 }
 # Subscribable events. Add a row here when a new call site starts calling notify().
 EVENTS = {"gate.fail": "게이트 판정 실패", "gate.not_ready": "게이트 판정 불가(승인 필요)",
-          "budget.near_limit": "AI 예산 80% 도달", "budget.exceeded": "AI 예산 초과"}
+          "budget.near_limit": "AI 예산 80% 도달", "budget.exceeded": "AI 예산 초과",
+          "alert.firing": "관측 알림 발생", "alert.resolved": "관측 알림 해소"}
 TEST_EVENT = "test"
 SEVERITY = {"critical": ("심각", 0xD9534F), "warning": ("주의", 0xE8A200), "info": ("정보", 0x4BACC6)}
 
@@ -336,10 +337,11 @@ def deliver_due(session_factory, *, now: dt.datetime | None = None, resolver=Non
 class Worker:
     """Background delivery thread. `wake()` sends newly queued rows without waiting for the next poll."""
 
-    def __init__(self, session_factory, net: dict | None = None, interval: float = 10.0, periodic=None, every: float = 300.0):
-        """`periodic(db)` 는 `every` 초마다 한 번 부른다(게이트웨이 예산 확인)."""
+    def __init__(self, session_factory, net: dict | None = None, interval: float = 10.0, periodic=None, every: float = 300.0,
+                 jobs: list | None = None):
+        """`periodic(db)` 는 `every` 초마다 한 번 부른다(게이트웨이 예산 확인). `jobs` 는 (함수, 초) 를 더 붙인다(관측 알림 평가 등)."""
         self._sf, self._net, self._interval = session_factory, net or {}, interval
-        self._periodic, self._every, self._next = periodic, every, 0.0
+        self._jobs = ([[periodic, every, 0.0]] if periodic else []) + [[fn, sec, 0.0] for fn, sec in (jobs or [])]
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -359,11 +361,14 @@ class Worker:
     def _run(self) -> None:
         while not self._stop.is_set():
             self._wake.clear()
-            if self._periodic and time.monotonic() >= self._next:
-                self._next = time.monotonic() + self._every
+            for job in self._jobs:
+                fn, every, due = job
+                if time.monotonic() < due:
+                    continue
+                job[2] = time.monotonic() + every
                 try:
                     with self._sf() as db:
-                        self._periodic(db)
+                        fn(db)
                 except Exception as e:
                     _log.warning("주기 확인 오류: %s", type(e).__name__)
             try:

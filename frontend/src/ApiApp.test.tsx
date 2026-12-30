@@ -55,8 +55,9 @@ function route(method: string, path: string) {
   }
   if (path === '/v1/projects/p1/datasets/ds1/approve' && method === 'POST') { approved = true; return { id: 'ds1' } }
   // 관측(#96)
-  if (path === '/v1/observability/panels' && method === 'GET') return { configured: true, panels: [{ id: 'request_rate', title: '요청률(경로별)', unit: 'rps' }], ranges: ['15m', '1h'], default_range: '1h' }
-  if (path.startsWith('/v1/observability/panels/request_rate')) return { panel: 'request_rate', title: '요청률(경로별)', unit: 'rps', range: '1h', step: 30, series: [{ label: '/v1/projects', points: [[1000, '0.5'], [1030, '0.8']] }] }
+  if (path === '/v1/observability/metrics') return { configured: true, metrics: [{ id: 'request_rate', title: '요청률', unit: 'rps', group_by: ['route'], filters: ['route'], windowed: false, description: '' }], windows: ['1h'], ranges: ['15m', '1h'], default_range: '1h' }
+  if (path === '/v1/observability/dashboards') return [{ id: 'default', name: '기본', builtin: true, updated_by: null, updated_at: null, panels: [{ title: '요청률(경로별)', metric: 'request_rate', group_by: 'route', filters: {}, window: null }] }]
+  if (path.startsWith('/v1/observability/query')) return { metric: 'request_rate', unit: 'rps', range: '1h', step: 30, series: [{ label: '/v1/projects', points: [[1000, '0.5'], [1030, '0.8']] }] }
   // 사람 검토 큐(#56) / 점수 척도(#55)
   if (path === '/v1/projects/p1/score-configs' && method === 'GET') return []
   if (path === '/v1/projects/p1/runs') return [{ id: 'run1', ref: 'head', model: 'm', prompt_id: 'p', status: 'succeeded', error: null, started_at: null, finished_at: null }]
@@ -155,7 +156,7 @@ describe('ApiApp', () => {
     await goTo('관측')
     expect(await screen.findByRole('heading', { name: '요청률(경로별)' })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('img', { name: /최근 추이/ })).toBeInTheDocument())
-    expect(calls.some((c) => c.url.startsWith('/v1/observability/panels/request_rate'))).toBe(true)
+    expect(calls.some((c) => c.url === '/v1/observability/query')).toBe(true)
   })
 
   it('사람 검토 탭에서 큐를 만들고 실행 후보를 채운 뒤 케이스를 잡아 완료한다(#56)', async () => {
