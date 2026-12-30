@@ -318,7 +318,9 @@ export const api = {
   usage: (s: string, group = 'team,agent') => call<UsageResponse>('GET', `${p(s)}/usage?group=${encodeURIComponent(group)}`),
   // API 키(#60, CI/머신 인증). 프로젝트 경계 밖, 호출자 기준.
   listKeys: () => call<ApiKeyRow[]>('GET', '/keys'),
-  createKey: (body: { name: string; expires_in_days?: number; scope?: 'calls:upload' }) => call<ApiKeyCreated>('POST', '/keys', body),
+  createKey: (body: { name: string; expires_in_days?: number; scope?: 'calls:upload'; subject?: string }) => call<ApiKeyCreated>('POST', '/keys', body),
+  setMember: (slug: string, subject: string, role: 'viewer' | 'evaluator' | 'approver' | 'admin') =>
+    call<{ subject: string; role: string }>('POST', `/projects/${encodeURIComponent(slug)}/members`, { subject, role }),
   revokeKey: (id: string) => call<ApiKeyRow>('POST', `/keys/${encodeURIComponent(id)}/revoke`),
   // 모델·제공사 설정(#324). 본문이 없는 쓰기도 {} 를 보낸다: 쿠키 세션의 CSRF 검사가 JSON Content-Type 을 요구한다.
   llmKinds: () => call<LlmKind[]>('GET', '/llm/kinds'),
