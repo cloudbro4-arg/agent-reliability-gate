@@ -4,7 +4,7 @@
 
 *ARG compares an AI agent before and after a change (quality, safety, latency, cost) and blocks the PR or release when it regresses. Use the CLI and GitHub Actions alone, or self-host the review console on Kubernetes. Documentation is in Korean.*
 
-> 상태: **Preview (v0.1)**. 단일 노드에서만 검증했고 고가용성 구성은 없습니다. 외부 팀의 실제 사용 사례는 아직 없습니다.
+> 상태: **Preview (v0.1)**. 단일 노드 구성만 지원합니다. 고가용성(HA)·멀티 노드·OIDC 로그인은 v0.1 범위 밖입니다. 외부 팀의 실제 사용 사례는 아직 없습니다.
 
 ## 바로 써 보기
 
@@ -40,7 +40,7 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 
 ## 현재 저장소 상태
 
-지원 단계: `Planned`(구현·배포·검증 증거 없음), `Preview`(로컬에서 동작, 대상 환경 검증 전), `Validated`(대상 환경에서 같은 핵심 E2E 통과). **Helm 차트·평가 Job 은 로컬 OrbStack K8s + Zadara 단일 노드 K3s 에서 E2E 38/38(2026-12-10) 로 `Validated(단일 노드)`** 입니다(멀티 노드·HA·관리형 K8s 는 여전히 미검증). 테스트 결과에는 실행 환경을 병기합니다(#9).
+지원 단계: `Planned`(구현·배포·검증 증거 없음), `Preview`(로컬에서 동작, 대상 환경 검증 전), `Validated`(대상 환경에서 같은 핵심 E2E 통과). **Helm 차트·평가 Job 은 로컬 OrbStack K8s + Zadara 단일 노드 K3s 에서 E2E 38/38(2026-12-10) 로 `Validated(단일 노드)`** 입니다. 2026-12-30 에는 AWS EC2 1대에 `install_server.sh` 로 새로 설치해, 웹 화면만으로 프로젝트 생성부터 PR 차단, AI 키 예산 초과 거절까지 7단계를 확인했습니다([#517](https://github.com/cloudbro4-arg/agent-reliability-gate/issues/517)). 멀티 노드·HA·관리형 K8s 는 범위 밖입니다. 테스트 결과에는 실행 환경을 병기합니다(#9).
 
 ### 구현 상태
 
@@ -51,14 +51,17 @@ arg gate out/cmp.json --policy policies/default.yaml     # 예시는 정답률�
 | 정책 게이트 `arg gate` (pass/warn/fail/not_ready) | Preview | `policies/default.yaml` 은 데이터셋 지문·임계값이 승인됨(2026-11-15). 지표별 규칙은 [docs/metrics-decision-map.md](docs/metrics-decision-map.md) |
 | A 갈래 보조 CLI: `arg gen`(생성형 평가), `arg matrix`(여러 실행 비교), `arg usage`(토큰·비용 합산), `arg rescore`, `arg split`, `arg prompt` | Preview | 생성형 평가의 적용 범위는 [docs/generated-eval.md](docs/generated-eval.md) |
 | B 갈래 PR 점검: `arg pr-check`, `arg scan`/`scan-compare`(Trivy), `arg zap-diff`, `arg web-check`/`web-probe` | Preview | 이 저장소 PR 에 대한 실행. 알려진 패턴만 본다: [docs/pr-checklist.md](docs/pr-checklist.md), [docs/vuln-scan.md](docs/vuln-scan.md), [docs/web-check.md](docs/web-check.md) |
-| 평가 실행: Kubernetes Job | Validated(단일 노드) | 로컬 k3d + Zadara 단일 노드 K3s 에서 API 가 RBAC(arg-api-eval-jobs Role)로 평가 Job 을 실제 생성·스케줄·실행함을 확인. 멀티 노드·HA 미검증 |
+| 평가 실행: Kubernetes Job | Validated(단일 노드) | 로컬 k3d + Zadara 단일 노드 K3s 에서 API 가 RBAC(arg-api-eval-jobs Role)로 평가 Job 을 실제 생성·스케줄·실행함을 확인. AWS EC2 단일 노드 새 설치에서도 웹 실행 탭의 평가가 Job 으로 돌아 12/12 정답(2026-12-30). 멀티 노드·HA 는 범위 밖 |
 | 평가 실행: 로컬 프로세스 | 시험·개발 보조 | 계획서는 Kubernetes Job만 배포 경로로 둔다. LocalExecutor는 시험용이며 기본 실행기는 `noop` |
-| ARG Web (React + Vite PWA, API 모드) | Preview | vitest 140개(2026-12-30 실측), 실제 API에 연결해 브라우저에서 수동 확인. 설치 가능성은 재측정하지 않음 |
+| ARG Web (React + Vite PWA, API 모드) | Preview | vitest 145개(2026-12-30 실측). AWS 새 설치에서 브라우저 자동화로 #517 7단계 확인(멤버 화면은 그 뒤 추가, #560). 설치 가능성은 재측정하지 않음 |
 | Monitoring (`/metrics`, JSON 로그, OTLP trace) | Preview | 라벨과 비밀값·본문 부재 시험. 실제 OTLP collector는 쓰지 않음 |
 | OCI 이미지(api/eval/web/pg-client) | Validated(단일 노드) | GHCR 게시, Trivy HIGH·CRITICAL 0(수정 가능 기준), cosign keyless 서명·SBOM attestation 검증, Zadara 에 digest 고정 배포(2026-12-10, Helm rev 53). [docs/image-supply-chain.md](docs/image-supply-chain.md) |
-| Helm 차트 `deploy/helm/arg` (Web/API/마이그레이션 hook/Job RBAC/NetworkPolicy/백업 CronJob/번들 PostgreSQL) | Validated(단일 노드) | **로컬 OrbStack K8s + Zadara 단일 노드 K3s 양쪽**에서 `helm install/upgrade` → migrate-job(alembic, 0022) → API/Web Running → `/readyz` database:true → `scripts/e2e.py` 38/38 확인(2026-12-10). Zadara 는 공개 HTTPS URL(Ingress) 경유, 클러스터 밖 DB VM, `sslmode=verify-full`. **단일 노드 한정**(멀티 노드·HA·관리형 K8s 미검증). 한계: [docs/infra-design.md](docs/infra-design.md) |
+| Helm 차트 `deploy/helm/arg` (Web/API/마이그레이션 hook/Job RBAC/NetworkPolicy/백업 CronJob/번들 PostgreSQL) | Validated(단일 노드) | **로컬 OrbStack K8s + Zadara 단일 노드 K3s 양쪽**에서 `helm install/upgrade` → migrate-job(alembic, 0022) → API/Web Running → `/readyz` database:true → `scripts/e2e.py` 38/38 확인(2026-12-10). Zadara 는 공개 HTTPS URL(Ingress) 경유, 클러스터 밖 DB VM, `sslmode=verify-full`. **단일 노드 한정**(멀티 노드·HA·관리형 K8s 는 범위 밖). 한계: [docs/infra-design.md](docs/infra-design.md) |
 | 이미지 게시 워크플로 `publish-images.yml` | Preview | 수동 실행으로 release-gate → 게시·스캔·서명까지 성공(run 48561460868). 자동 배포 job 은 꺼 둠 |
-| OIDC 로그인, Job 안의 LiteLLM·Langfuse 실제 호출 | **Planned** | 구현·검증 없음 |
+| 모델 게이트웨이(LiteLLM Proxy, 선택 설치) | Preview | AWS 새 설치에서 웹 평가가 게이트웨이를 거쳐 호출되고, 팀원 키는 허용 모델 밖 403·예산 초과 422 로 거절됨(2026-12-30, #517). [docs/model-gateway.md](docs/model-gateway.md) |
+| GitHub App(CI 실패 분류, 연결 PR) | Preview | 비공개 테스트 저장소 2개에 실제 설치해 웹훅·분류·근거·PR 코멘트 확인(#506, #555, #561) |
+| Job 안의 Langfuse 실제 호출 | **Planned** | 구현·검증 없음 |
+| OIDC 로그인, 고가용성(HA) | 범위 밖 | v0.1 은 이메일·비밀번호 로그인과 단일 노드만 다룬다. 필요해지면 이슈로 다시 연다 |
 
 실행 방법은 [docs/runbook.md](docs/runbook.md), **설치 후 첫 사용은 [docs/getting-started.md](docs/getting-started.md)**, **배포(로컬·클라우드·기존 DB/모니터링 연결)는 [docs/deployment.md](docs/deployment.md)**, provider별 절차는 [provider 가이드](docs/cloud/README.md), 보안 규칙과 한계는 [SECURITY.md](SECURITY.md), 라이선스 점검 목록은 [docs/license-notes.md](docs/license-notes.md)를 보세요. 저장소에는 위 구현과 함께 [인프라 설계](docs/infra-design.md)가 있습니다. PostgreSQL 이미지 CVE 재검사 결과와 백업용 클라이언트 이미지는 [docs/image-supply-chain.md](docs/image-supply-chain.md) 2절에 있습니다.
 
