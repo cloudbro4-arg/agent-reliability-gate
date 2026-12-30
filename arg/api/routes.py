@@ -26,7 +26,7 @@ from .. import review as rv
 from . import observability as obs
 from ..db.models import (AnnotationQueue, AnnotationQueueItem, AnnotationStatus, AuditLog, Comparison, Dataset, DatasetItem,
                          Decision, EvaluationRun, Executor, GithubRepository, Member, MembershipInvitation, Policy, Project, Prompt, PromptLabel,
-                         ReleaseDecision, Role, RunRef, RunStatus, ScoreConfig, ScoreDataType)
+                         ReleaseDecision, Role, RunRef, RunStatus, ScoreConfig, ScoreDataType, User)
 from ..db.scores import validate_score
 from ..db.tenancy import ensure_default_org
 from ..db.dataset_items import compute_items_digest
@@ -198,7 +198,12 @@ def get_budget(ctx: Ctx = Depends(project_access(Role.viewer))):
 
 @router.get("/projects/{slug}/members", tags=["projects"])
 def list_members(ctx: Ctx = Depends(project_access(Role.admin))):
-    return [{"subject": m.subject, "role": m.role.value} for m in ctx.db.scalars(select(Member).where(Member.project_id == ctx.project.id))]
+    """Explicit members. `account` says whether the subject can sign in to the web (a CI key subject has none)."""
+    rows = ctx.db.execute(select(Member, User).outerjoin(User, User.subject == Member.subject)
+                          .where(Member.project_id == ctx.project.id).order_by(Member.subject)).all()
+    return [{"subject": m.subject, "role": m.role.value, "account": u is not None and bool(u.password_hash),
+             "email": u.email if u else None, "display_name": u.display_name if u else None,
+             "last_login_at": _iso(u.last_login_at) if u and u.last_login_at else None} for m, u in rows]
 
 
 @router.get("/projects/{slug}/access", tags=["projects"])
@@ -212,6 +217,9 @@ def list_access(ctx: Ctx = Depends(project_access(Role.admin))):
 def add_member(body: MemberIn, ctx: Ctx = Depends(project_access(Role.admin))):
     m = ctx.db.scalar(select(Member).where(Member.project_id == ctx.project.id, Member.subject == body.subject))
     if m:
+        from .member_routes import admin_count
+        if m.role == Role.admin and body.role != "admin" and admin_count(ctx.db, ctx.project.id) <= 1:
+            raise HTTPException(409, "마지막 관리자의 역할은 낮출 수 없다. 다른 관리자를 먼저 지정하라")
         m.role = Role(body.role)
     else:
         ctx.db.add(Member(project_id=ctx.project.id, subject=body.subject, role=Role(body.role)))
