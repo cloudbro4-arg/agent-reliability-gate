@@ -7,6 +7,10 @@ export type Decision = 'pass' | 'warn' | 'fail' | 'not_ready'
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
 
 export interface Project { id: string; slug: string; name: string; my_role?: string; role_source?: string }
+export type MemberRole = 'viewer' | 'evaluator' | 'approver' | 'admin'
+export interface MemberRow { subject: string; role: MemberRole; account: boolean; email: string | null; display_name: string | null; last_login_at: string | null }
+export interface UserRow { subject: string; email: string | null; display_name: string | null; platform_admin: boolean; must_change_password: boolean; last_login_at: string | null }
+export interface UserWithTempPassword extends UserRow { temporary_password: string }
 export interface DatasetRow {
   id: string; name: string; version: string; digest: string; n_cases: number; approved: boolean; approved_by: string | null
   approved_valid?: boolean; labels?: string[] | null; eval_profile?: string | null
@@ -319,8 +323,15 @@ export const api = {
   // API 키(#60, CI/머신 인증). 프로젝트 경계 밖, 호출자 기준.
   listKeys: () => call<ApiKeyRow[]>('GET', '/keys'),
   createKey: (body: { name: string; expires_in_days?: number; scope?: 'calls:upload'; subject?: string }) => call<ApiKeyCreated>('POST', '/keys', body),
-  setMember: (slug: string, subject: string, role: 'viewer' | 'evaluator' | 'approver' | 'admin') =>
+  setMember: (slug: string, subject: string, role: MemberRole) =>
     call<{ subject: string; role: string }>('POST', `/projects/${encodeURIComponent(slug)}/members`, { subject, role }),
+  // 팀원 관리(#558). 계정 생성·비밀번호 초기화는 플랫폼 관리자만, 멤버 제거는 프로젝트 관리자만
+  members: (slug: string) => call<MemberRow[]>('GET', `/projects/${encodeURIComponent(slug)}/members`),
+  removeMember: (slug: string, subject: string) =>
+    call<{ removed: boolean }>('DELETE', `/projects/${encodeURIComponent(slug)}/members/${encodeURIComponent(subject)}`, {}),
+  users: () => call<UserRow[]>('GET', '/users'),
+  createUser: (email: string, display_name?: string) => call<UserWithTempPassword>('POST', '/users', { email, display_name }),
+  resetUserPassword: (subject: string) => call<UserWithTempPassword>('POST', `/users/${encodeURIComponent(subject)}/reset-password`, {}),
   revokeKey: (id: string) => call<ApiKeyRow>('POST', `/keys/${encodeURIComponent(id)}/revoke`),
   // 모델·제공사 설정(#324). 본문이 없는 쓰기도 {} 를 보낸다: 쿠키 세션의 CSRF 검사가 JSON Content-Type 을 요구한다.
   llmKinds: () => call<LlmKind[]>('GET', '/llm/kinds'),
