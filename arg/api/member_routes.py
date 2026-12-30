@@ -12,7 +12,7 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,8 @@ def _user_out(u: User) -> dict:
 def _platform_admin(principal: Principal = Depends(browser_guard)) -> Principal:
     if not principal.platform_admin:
         raise HTTPException(403, "계정 관리에는 플랫폼 관리자 권한이 필요하다")
+    if principal.via_db_key:          # a leaked API key must not be able to mint or take over logins
+        raise HTTPException(403, "계정 관리는 API 키로 할 수 없다. 웹에서 로그인해 하라")
     return principal
 
 
@@ -109,7 +111,9 @@ def reset_password(subject: str, principal: Principal = Depends(_platform_admin)
 
 
 def admin_count(db: Session, project_id) -> int:
-    return db.scalar(select(func.count()).select_from(Member).where(Member.project_id == project_id, Member.role == Role.admin)) or 0
+    """Explicit admins of a project. Locks those rows so two concurrent removals cannot both see "another admin is left"."""
+    rows = db.scalars(select(Member.id).where(Member.project_id == project_id, Member.role == Role.admin).with_for_update()).all()
+    return len(rows)
 
 
 @router.delete("/projects/{slug}/members/{subject}")
