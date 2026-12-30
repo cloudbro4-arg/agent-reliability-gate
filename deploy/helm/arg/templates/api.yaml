@@ -72,6 +72,10 @@ spec:
             - name: FORWARDED_ALLOW_IPS
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.api.notifyTimezone }}
+            - name: ARG_NOTIFY_TZ
+              value: {{ . | quote }}
+            {{- end }}
             {{- if or .Values.observability.prometheus.enabled .Values.observability.prometheus.externalUrl }}
             # 관측 프록시(#96): 웹이 /v1/observability/* 로 질의하면 API 가 이 Prometheus 를 range query 한다.
             # externalUrl 이 있으면 기존(외부) Prometheus 를, 없으면 번들 Prometheus 를 가리킨다.

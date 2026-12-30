@@ -45,7 +45,7 @@ ARG 는 **표준 형식으로 내보내기만 합니다.** 수집·저장·시�
 - 네트워크 정책을 켠 경우 `networkPolicy.monitoringNamespace` 에 Prometheus 가 있는 네임스페이스를 넣어야 scrape 가 허용됩니다.
 
 ## 4. 웹 관측 화면: 대시보드와 알림 규칙 (#565)
-웹 **관측** 탭은 API 를 거쳐 Prometheus 를 읽습니다(`ARG_PROMETHEUS_URL`, 번들은 `observability.prometheus.enabled=true`).
+웹 **관측** 탭은 API 를 거쳐 Prometheus 를 읽습니다(`ARG_PROMETHEUS_URL`). **번들 Prometheus 는 기본으로 켜져 있어** 로컬(`install_local.sh`), 서버 1대(`install_server.sh`, AWS 포함), Helm 직접 설치 모두 설치 직후 관측 탭·기본 대시보드·기본 알림 규칙이 동작합니다. 기존 Prometheus 를 쓰려면 `observability.prometheus.enabled=false` 와 `externalUrl`, 아예 끄려면 `enabled=false` 만 둡니다. 번들은 메모리 256~512Mi, 디스크 2Gi(3일 보관)를 씁니다. 알림 메시지 시각은 차트 기본 `api.notifyTimezone: Asia/Seoul` 입니다.
 
 - **대시보드**: 기본 대시보드 3개가 들어 있습니다. **개요**(요청률, p95 지연, 5xx 비율, 결정 수, 평가 실행 수), **API 상태**(수집 상태, 상태 코드별 요청률, 경로별 5xx, 지연 p50·p95·p99), **게이트·평가**(결정·모드별 결정, 차단 수, 평가 실행 수·시간, 24h). 기본 대시보드는 바꿀 수 없고, 플랫폼 관리자가 복사해 새 대시보드를 만듭니다. 패널마다 지표, 묶음(경로·상태·결정 등), 필터 하나, 집계 기간을 고르고 순서를 바꿉니다. 로그인한 사람은 모두 봅니다.
 - **지표 목록**: 요청률, 5xx 에러 비율, 지연 p50·p95·p99, release 결정 수, 차단된 결정 수(enforce 의 fail·not_ready), 평가 실행 수, 평가 실행 시간 p95, API 수집 상태(`up`).
