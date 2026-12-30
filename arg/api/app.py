@@ -82,6 +82,8 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.include_router(gateway_router)
     from .call_routes import router as call_router
     app.include_router(call_router)
+    from .member_routes import router as member_router
+    app.include_router(member_router)
 
     @app.get("/metrics", tags=["meta"], include_in_schema=False)
     def metrics(request: Request):
