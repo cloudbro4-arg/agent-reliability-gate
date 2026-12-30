@@ -207,6 +207,26 @@ describe('빈 상태 안내(#20)', () => {
     expect(screen.queryByText('새 프로젝트', { selector: 'summary' })).toBeNull()
   })
 
+  it('새로 만든 프로젝트가 목록에 나타나면 그 프로젝트로 바뀐다(첫 프로젝트로 되돌아가지 않는다)', async () => {
+    const list = [{ id: 'p', slug: 'p1', name: '프로젝트 1' }]
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = new URL(url, 'http://api.test').pathname
+      const ok = (v: unknown) => ({ ok: true, status: 200, json: async () => v })
+      if (path === '/v1/llm/kinds') return ok([])
+      if (path === '/v1/projects' && init.method === 'POST') { list.push({ id: 'n', slug: 'new-one', name: '새것' }); return ok(list[1]) }
+      if (path === '/v1/projects') return ok([...list])
+      if (path === '/v1/projects/new-one') return ok({ id: 'n', slug: 'new-one', name: '새것', my_role: 'admin' })
+      return base(url, init)
+    }))
+    render(<ApiApp />)
+    await userEvent.click(await screen.findByText('새 프로젝트', { selector: 'summary' }))
+    await userEvent.type(screen.getByLabelText('프로젝트 이름'), '새것')
+    await userEvent.type(screen.getByLabelText('프로젝트 식별자'), 'new-one')
+    await userEvent.click(within(screen.getByRole('form', { name: '프로젝트 만들기' })).getByRole('button', { name: '만들기' }))
+    await waitFor(() => expect((screen.getByLabelText('프로젝트 선택') as HTMLSelectElement).value).toBe('new-one'))
+  })
+
   it('프로젝트가 하나도 없으면 관리자가 아니면 만드는 방법을 알려 준다', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/v1/projects') ? [] : url.endsWith('/v1/keys') ? [] : {}) })))
     render(<ApiApp />)

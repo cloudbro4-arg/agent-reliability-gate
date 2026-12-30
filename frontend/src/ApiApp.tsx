@@ -904,9 +904,16 @@ export default function ApiApp() {
   const role = proj.data?.my_role ?? 'viewer'
   const platformAdmin = proj.data?.role_source === 'platform'
 
+  // 방금 만든 프로젝트는 목록이 다시 읽힌 뒤에 고른다. 먼저 고르면 아래 보정이 옛 목록을 보고 첫 프로젝트로 되돌린다(실제 설치에서 확인)
+  const [pendingSlug, setPendingSlug] = useState('')
   useEffect(() => {
+    if (pendingSlug) {
+      if (projects.data?.some((p) => p.slug === pendingSlug)) { setSlug(pendingSlug); setPendingSlug('') }
+      return
+    }
     if (projects.data?.[0] && !projects.data.some((p) => p.slug === slug)) setSlug(projects.data[0].slug)
-  }, [projects.data, slug])
+  }, [projects.data, slug, pendingSlug])
+  const onProjectCreated = (s: string) => { setPendingSlug(s); setTab('dashboard'); projects.reload() }
   // 감사 탭을 연 채로 권한이 낮은 프로젝트로 바꾸면 빈 화면이 되지 않게 기본 화면으로
   useEffect(() => { if (tab === 'audit' && proj.data && !(role === 'approver' || role === 'admin')) setTab('comparisons') }, [tab, role, proj.data])
   // 관리자 화면을 연 채로 다른 계정으로 다시 로그인한 경우도 같다
@@ -939,7 +946,7 @@ export default function ApiApp() {
               // 프로젝트가 이미 있어도 플랫폼 관리자는 더 만들 수 있어야 한다(처음 하나만 만들 수 있던 결함, 실제 설치에서 확인)
               <details className="sidebar-new-project">
                 <summary>새 프로젝트</summary>
-                <ProjectSetup title="새 프로젝트" onCreated={(s) => { setSlug(s); setTab('dashboard'); projects.reload() }} />
+                <ProjectSetup title="새 프로젝트" onCreated={onProjectCreated} />
               </details>
             )}
           </div>
@@ -960,7 +967,7 @@ export default function ApiApp() {
         <main id="main" tabIndex={-1}>
           <Err msg={projects.error || proj.error} />
           {projects.data?.length === 0 && !projects.error && (
-            <NoProjectsHelp canCreate={isAdmin} onCreated={(s) => { setSlug(s); setTab('dashboard'); projects.reload() }} />
+            <NoProjectsHelp canCreate={isAdmin} onCreated={onProjectCreated} />
           )}
           {projects.data?.length === 0 && !projects.error && (
             // 프로젝트가 없어도 CI/머신용 API 키는 발급·관리할 수 있다(계정 수준 기능).
