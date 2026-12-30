@@ -38,3 +38,17 @@ describe('AI 키·예산', () => {
     await waitFor(() => expect(screen.queryByText('sk-once')).not.toBeInTheDocument())
   })
 })
+
+describe('usd', () => {
+  it('아주 작은 금액도 0 으로 보이지 않는다', async () => {
+    const { usd } = await import('./money')
+    expect(usd(2.6e-5)).toBe('$0.000026')
+    expect(usd(2e-5)).toBe('$0.000020')
+    expect(usd(1e-7)).toBe('$0.00000010')
+    expect(usd(0)).toBe('$0')
+    expect(usd(0.0123)).toBe('$0.0123')
+    expect(usd(12.345)).toBe('$12.35')
+    expect(usd(null)).toBe('—')
+  })
+})
+

@@ -3,9 +3,9 @@ import type { FormEvent } from 'react'
 import { api } from './api'
 import type { GatewayKeyRow, GatewayStatus, GatewayUsage } from './api'
 import { EmptyLine, Panel, Split } from './layout'
+import { usd } from './money'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const usd = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `$${v.toFixed(v < 1 ? 4 : 2)}`)
 const PERIODS = [['', '초기화 없음'], ['1d', '매일'], ['7d', '7일마다'], ['30d', '30일마다'], ['1mo', '매월']]
 
 /** 팀 AI 키·예산·사용량(#508, #519). 지출은 게이트웨이를 지난 호출만이다. */
