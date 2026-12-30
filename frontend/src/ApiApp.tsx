@@ -935,6 +935,13 @@ export default function ApiApp() {
             <label>프로젝트 <select aria-label="프로젝트 선택" value={slug} onChange={(e) => setSlug(e.target.value)}>
               {projects.data!.map((p) => <option key={p.slug} value={p.slug}>{p.name}</option>)}
             </select></label>
+            {isAdmin && (
+              // 프로젝트가 이미 있어도 플랫폼 관리자는 더 만들 수 있어야 한다(처음 하나만 만들 수 있던 결함, 실제 설치에서 확인)
+              <details className="sidebar-new-project">
+                <summary>새 프로젝트</summary>
+                <ProjectSetup title="새 프로젝트" onCreated={(s) => { setSlug(s); setTab('dashboard'); projects.reload() }} />
+              </details>
+            )}
           </div>
         )}
         {slug && (

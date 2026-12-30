@@ -192,6 +192,21 @@ describe('빈 상태 안내(#20)', () => {
     expect(screen.getByRole('button', { name: '로그인' })).toBeInTheDocument()         // 안내가 로그인 폼을 가리지 않는다
   })
 
+  it('프로젝트가 이미 있어도 플랫폼 관리자는 새 프로젝트를 만들 수 있고, 아니면 폼이 없다', async () => {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>
+    const asAdmin = (admin: boolean) => vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) =>
+      new URL(url, 'http://api.test').pathname === '/v1/llm/kinds' && admin ? { ok: true, status: 200, json: async () => [] } : base(url, init)))
+    asAdmin(true)
+    const { unmount } = render(<ApiApp />)
+    expect(await screen.findByText('새 프로젝트', { selector: 'summary' })).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: '프로젝트 만들기' })).toBeInTheDocument()
+    unmount()
+    asAdmin(false)
+    render(<ApiApp />)
+    expect(await screen.findByLabelText('프로젝트 선택')).toBeInTheDocument()
+    expect(screen.queryByText('새 프로젝트', { selector: 'summary' })).toBeNull()
+  })
+
   it('프로젝트가 하나도 없으면 관리자가 아니면 만드는 방법을 알려 준다', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/v1/projects') ? [] : url.endsWith('/v1/keys') ? [] : {}) })))
     render(<ApiApp />)
