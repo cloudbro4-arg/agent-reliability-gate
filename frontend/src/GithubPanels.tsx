@@ -57,7 +57,7 @@ export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role
         {platformAdmin && <p className="note">연결을 바꾸면 이후 결과부터 적용합니다.</p>}
         {msg && <p role="alert" className="muted">{msg}</p>}
       </Panel>
-      {role === 'admin' && configured && mine.length > 0 && <SetupPr slug={slug} repos={mine} />}
+      {role === 'admin' && configured && mine.length > 0 && <SetupPr slug={slug} repos={mine} platformAdmin={platformAdmin} />}
       {(failures.length > 0 || filtered) && (
         <Panel title="CI 실패 분류" id="gh-failures" flush aside={filtered ? <button type="button" onClick={() => setOnly({ repo: '', pr: null })}>전체 보기</button> : undefined}>
           {filtered && <p className="note">{only.repo}{only.pr ? ` #${only.pr}` : ''} 만 보는 중입니다.{failures.length === 0 && ' 분류 결과가 없습니다.'}</p>}
@@ -78,7 +78,7 @@ export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role
   )
 }
 
-function SetupPr({ slug, repos }: { slug: string; repos: GithubRepoRow[] }) {
+function SetupPr({ slug, repos, platformAdmin }: { slug: string; repos: GithubRepoRow[]; platformAdmin: boolean }) {
   const [datasets, setDatasets] = useState<DatasetRow[]>([])
   const [policies, setPolicies] = useState<PolicyRow[]>([])
   const [form, setForm] = useState<SetupBody>({ repository_id: repos[0].id, dataset_id: '', policy_id: '', entry: '', confirm_public_cases: false })
@@ -128,7 +128,37 @@ function SetupPr({ slug, repos }: { slug: string; repos: GithubRepoRow[] }) {
         </div>
       )}
       {done && <p role="status">{done.created ? 'PR 을 만들었습니다' : '열려 있는 연결 PR 이 있습니다'}: {done.url.startsWith('https://github.com/') ? <a href={done.url} target="_blank" rel="noreferrer">#{done.number}</a> : `#${done.number}`}</p>}
+      {!task && <CiKey key={form.repository_id} slug={slug} repo={repos.find((r) => r.id === form.repository_id)?.full_name ?? ''} platformAdmin={platformAdmin} />}
       {msg && <p role="alert" className="muted">{msg}</p>}
     </Panel>
+  )
+}
+
+/** CI key for one repository: a member with evaluator role in this project only, never the admin's own key. Shown once. */
+export function CiKey({ slug, repo, platformAdmin }: { slug: string; repo: string; platformAdmin: boolean }) {
+  const [token, setToken] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!repo) return null
+  if (!platformAdmin) return <p className="note">병합 전에 저장소 시크릿 <code>ARG_API_TOKEN</code> 이 필요합니다. 플랫폼 관리자에게 이 저장소용 CI 키(evaluator)를 요청하세요.</p>
+  const subject = `ci-${repo.replace(/[^A-Za-z0-9._-]/g, '-')}`.slice(0, 200)
+  const issue = async () => {
+    setBusy(true)
+    try {
+      await api.setMember(slug, subject, 'evaluator')
+      const k = await api.createKey({ name: `GitHub Actions ${repo}`, subject, expires_in_days: 90 })
+      setToken(k.token); setMsg('')
+    } catch (e) { setMsg(errText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="ci-key" aria-label="CI 키">
+      <p>병합 전에 저장소 시크릿 <code>ARG_API_TOKEN</code> 을 넣습니다. 이 키는 <code>{subject}</code> 로 이 프로젝트에서만 evaluator 권한이고 90일 뒤 만료됩니다.</p>
+      {!token && <button type="button" disabled={busy} onClick={() => void issue()}>CI 키 발급</button>}
+      {token && <>
+        <p role="status">지금 한 번만 보입니다. <a href={`https://github.com/${repo}/settings/secrets/actions/new`} target="_blank" rel="noreferrer">저장소 시크릿</a> 에 이름 <code>ARG_API_TOKEN</code> 으로 넣으세요. 폐기는 API 키 탭에서 합니다.</p>
+        <code className="secret" aria-label="발급한 CI 키">{token}</code>
+      </>}
+      {msg && <p role="alert" className="muted">{msg}</p>}
+    </div>
   )
 }

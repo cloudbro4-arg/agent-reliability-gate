@@ -69,3 +69,30 @@ describe('RepositoriesScreen', () => {
     await waitFor(() => expect(sent).toEqual([{ repository_id: 'r1', entry: 'app:run', task: 'summary', confirm_public_cases: false }]))
   })
 })
+
+describe('CiKey', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+  it('이 프로젝트의 evaluator 멤버를 만들고 그 멤버의 키를 한 번 보여 준다(관리자 자신의 키가 아니다)', async () => {
+    const { CiKey } = await import('./GithubPanels')
+    const calls: { method: string; url: string; body: unknown }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ method: init.method ?? 'GET', url: new URL(url, 'http://api.test').pathname, body: init.body ? JSON.parse(String(init.body)) : null })
+      const tok = { id: 'k1', token: 'arg_test_token_value', warning: '', masked: 'arg_…alue', subject: 'ci-o-r', active: true }
+      return { ok: true, status: 201, json: async () => (String(url).includes('/members') ? { subject: 'ci-o-r', role: 'evaluator' } : tok) }
+    }))
+    render(<CiKey slug="p1" repo="o/r" platformAdmin />)
+    fireEvent.click(screen.getByRole('button', { name: 'CI 키 발급' }))
+    expect(await screen.findByLabelText('발급한 CI 키')).toHaveTextContent('arg_test_token_value')
+    expect(calls[0]).toEqual({ method: 'POST', url: '/v1/projects/p1/members', body: { subject: 'ci-o-r', role: 'evaluator' } })
+    expect(calls[1]).toMatchObject({ method: 'POST', url: '/v1/keys', body: { subject: 'ci-o-r', expires_in_days: 90 } })
+    expect(screen.queryByRole('button', { name: 'CI 키 발급' })).toBeNull()
+  })
+
+  it('플랫폼 관리자가 아니면 발급 버튼 대신 요청 안내를 보여 준다', async () => {
+    const { CiKey } = await import('./GithubPanels')
+    render(<CiKey slug="p1" repo="o/r" platformAdmin={false} />)
+    expect(screen.queryByRole('button', { name: 'CI 키 발급' })).toBeNull()
+    expect(screen.getByText(/플랫폼 관리자에게/)).toBeInTheDocument()
+  })
+})

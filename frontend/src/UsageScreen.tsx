@@ -3,6 +3,7 @@ import { api } from './api'
 import type { UsageGroup, UsageResponse } from './api'
 import { EmptyLine, KpiCard, KpiGrid, PageHeader, Panel } from './layout'
 import { CollectedCalls } from './CollectedCalls'
+import { usd } from './money'
 
 const GROUPS: [string, string][] = [['team,agent', '팀 · 에이전트'], ['team', '팀'], ['agent', '에이전트'], ['model', '모델']]
 const COL: Record<string, string> = { team: '팀', agent: '에이전트', model: '모델' }
@@ -51,7 +52,7 @@ export default function UsageScreen({ slug }: { slug: string }) {
           <KpiCard label="호출" tone="muted" value={`${num(sum((x) => x.calls))}회`} />
           <KpiCard label="토큰" value={`${num(sum((x) => x.tokens))}${anyUnknownTokens ? '+' : ''} tok`} />
           <KpiCard label="비용" tone={anyUnknownCost ? 'warn' : 'good'}
-            value={anyUnknownCost ? (costKnown > 0 ? `≥ $${costKnown.toFixed(2)}` : '가격 미등록') : `$${costKnown.toFixed(2)}`}
+            value={anyUnknownCost ? (costKnown > 0 ? `≥ ${usd(costKnown)}` : '가격 미등록') : usd(costKnown)}
             sub={anyUnknownCost ? '가격 미등록 모델 포함(하한)' : '전부 측정됨'} />
         </KpiGrid>
       )}

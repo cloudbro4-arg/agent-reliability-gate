@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { CallGroup, CallSummary } from './api'
 import { EmptyLine, Panel } from './layout'
+import { usd } from './money'
 
 const n = (v: number | null) => (v === null ? '—' : v.toLocaleString('ko-KR'))
-const usd = (v: number | null) => (v === null ? '모름' : `$${v.toFixed(v < 1 ? 4 : 2)}`)
+const cost = (v: number | null) => usd(v, '모름')
 const ms = (v: number | null) => (v === null ? '—' : `${Math.round(v)}ms`)
 const SOURCE: Record<string, string> = { sdk: 'SDK', claude_code: 'Claude Code' }
 
@@ -41,7 +42,7 @@ function Table({ head, rows }: { head: string; rows: CallGroup[] }) {
       <tbody>{rows.map((r) => (
         <tr key={`${r.source}/${r.name}`}>
           <td>{r.name}</td><td>{SOURCE[r.source] ?? r.source}</td><td>{n(r.calls)}</td><td>{n(r.input_tokens)}</td><td>{n(r.output_tokens)}</td>
-          <td>{n(r.cache_read_tokens)}</td><td>{usd(r.cost)}</td><td>{ms(r.latency_p50_ms)} · {ms(r.latency_p90_ms)}</td>
+          <td>{n(r.cache_read_tokens)}</td><td>{cost(r.cost)}</td><td>{ms(r.latency_p50_ms)} · {ms(r.latency_p90_ms)}</td>
         </tr>
       ))}</tbody>
     </table>
