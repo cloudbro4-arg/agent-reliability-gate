@@ -24,7 +24,9 @@ def build(results: list[dict], dashboard_url: str | None = None, warnings: list[
         mark = " (사람 검토 필요)" if r.get("human_review_needed") else ""
         lines.append(f"- **{r['job_name']}**: {lab}{mark}")
         if r.get("evidence"):
-            lines.append(f"  - 근거: `{_clip(r['evidence'])}`")
+            # the model's quote is checked against the masked log; a quote the log does not contain is labelled, not hidden
+            where = " (로그에서 찾지 못한 인용)" if r.get("evidence_in_log") is False else ""
+            lines.append(f"  - 근거{where}: `{_clip(r['evidence'])}`")
         if r.get("cross_label") and r["cross_label"] != r.get("main_label"):
             lines.append(f"  - 교차 모델은 `{r['cross_label']}` 로 판정해 갈렸다")
         if r.get("same_provider"):

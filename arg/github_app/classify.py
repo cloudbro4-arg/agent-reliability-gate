@@ -5,9 +5,11 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from .. import common as ac
+from .. import evidence as ev
 from .. import labels as L
 from .. import tiers
 
@@ -19,12 +21,20 @@ def classify_prompt(log: str) -> str:
     return prompts.fill_log(prompts.render(prompts.resolve("classify-p1")), log)
 
 
+_EVIDENCE_PREFIX = re.compile(r"^\s*evidence\s*:\s*", re.I)
+
+
 def _ask(llm: LLM, model: str, log: str, labels: list[str]) -> dict:
     text = llm(model, classify_prompt(log))
-    label, evidence, mode = ac.parse_label_ex(text, labels)
+    # classify-p1 answers with one JSON line {"label", "evidence", ...}. Reading only lines after the first lost the evidence (#559)
+    label, evidence, mode = ac.parse_label_ex(ev.answer_text(text), labels)
     if label not in labels:          # parse_label_ex 는 읽지 못한 첫 줄을 'unparsed' 로 돌려준다. 후보 이름이 아니면 라벨 없음으로 본다
         label = None
-    return {"label": label, "evidence": evidence or "", "format_error": label is None, "mode": mode, "model": model}
+    evidence = _EVIDENCE_PREFIX.sub("", evidence or "").strip()
+    score, _, _ = ev.presence(text, log)
+    # True: every quoted piece is in the (masked) log. False: the model quoted something the log does not contain. None: no quote
+    found = None if score is None else score >= 1.0
+    return {"label": label, "evidence": evidence, "evidence_in_log": found, "format_error": label is None, "mode": mode, "model": model}
 
 
 def classify(log: str, llm: LLM, model: str, cross_model: str | None = None, labels: list[str] | None = None,
@@ -39,7 +49,7 @@ def classify(log: str, llm: LLM, model: str, cross_model: str | None = None, lab
     res = tiers.decide("job", main=main, cross=cross, cfg=cfg, tree=tree, same_provider=same_provider)
     unavailable_cross = bool(reasons) and cross is None
     needs_human = res.human_candidate or main["label"] is None or (unavailable_cross and "high_risk" in reasons)
-    return {"label": main["label"], "evidence": main["evidence"], "status": res.status, "made_by": res.made_by,
+    return {"label": main["label"], "evidence": main["evidence"], "evidence_in_log": main["evidence_in_log"], "status": res.status, "made_by": res.made_by,
             "cross_reasons": reasons, "human_review_needed": needs_human, "main_label": main["label"],
             "cross_label": cross["label"] if cross else None, "model": model, "cross_model": cross_model if cross else None,
             "same_provider": same_provider and cross is not None, "reached": res.reached}

@@ -68,7 +68,7 @@ export function GithubPanels({ slug, role, platformAdmin }: { slug: string; role
                 <td><button type="button" className="btn-ghost" onClick={() => setOnly({ repo: f.repo, pr: null })}>{f.repo}</button></td>
                 <td>{f.pr_number === null ? '—' : <button type="button" className="btn-ghost" onClick={() => setOnly({ repo: f.repo, pr: f.pr_number })}>#{f.pr_number}</button>} {prUrl(f.repo, f.pr_number) && <a href={prUrl(f.repo, f.pr_number)!} target="_blank" rel="noreferrer">GitHub</a>}</td>
                 <td>{f.job_name}</td>
-                <td>{f.label ?? f.status}{f.human_review_needed ? ' (사람 확인)' : ''}</td><td><code>{f.evidence}</code></td>
+                <td>{f.label ?? f.status}{f.human_review_needed ? ' (사람 확인)' : ''}</td><td>{f.evidence ? <><code>{f.evidence}</code>{f.evidence_in_log === false && <span className="muted"> (로그에서 찾지 못한 인용)</span>}</> : <span className="muted">없음</span>}</td>
               </tr>
             ))}</tbody>
           </table>
