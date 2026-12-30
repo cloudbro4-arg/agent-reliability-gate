@@ -39,6 +39,7 @@ api:
   replicas: 1                     # 단일 노드 non-HA 전제. 늘리기 전에 토큰 파일·DB 연결 수 확인
   executor: k8s                   # noop | k8s (local 은 시험용이라 배포에서 쓰지 않는다)
   runTimeoutSeconds: 3600
+  notifyTimezone: Asia/Seoul      # 알림 메시지의 시각 표시(ARG_NOTIFY_TZ, IANA 이름). 비우면 UTC
   evalJobSubject: arg-eval-job    # arg-eval-job-token 의 subject(tokens.json). 새 프로젝트에 evaluator 로 자동 등록한다. ""면 등록하지 않는다
   roleComposition: "off"          # ARG_ROLE_COMPOSITION on|off. on 이면 org/team 멤버십이 프로젝트 viewer/evaluator 접근을 파생한다(상한 evaluator). 켜기 전 scripts/role_composition_diff.py 로 영향 확인
   corsOrigins: ""                 # Web 과 API 가 같은 호스트면 비운다
@@ -175,7 +176,7 @@ serviceMonitor:
 # Prometheus 는 ClusterIP 로만 두고 외부로 노출하지 않는다. 웹은 ARG API 프록시(/v1/observability/*)로만 질의한다(#96).
 observability:
   prometheus:
-    enabled: false
+    enabled: true                   # 기본 켬: 웹 관측 탭·기본 대시보드·기본 알림 규칙이 바로 동작한다. 기존 Prometheus 를 쓰면 externalUrl, 끄려면 false
     externalUrl: ""               # 기존(외부) Prometheus 를 쓰려면 그 주소(예: http://prometheus.monitoring.svc:9090). 설정 시 번들 대신 이 주소를 웹 관측 탭이 질의한다
     image: { repository: prom/prometheus, tag: "v3.1.0" }
     scrapeInterval: 30s
