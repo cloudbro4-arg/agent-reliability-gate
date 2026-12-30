@@ -711,9 +711,53 @@ class NotificationDelivery(Stamped, Base):
     sent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class Dashboard(Stamped, Base):
+    """Editable observability dashboard (#565). `panels` is a list of specs built from arg/obs_metrics.py (no PromQL)."""
+    __tablename__ = "dashboards"
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    panels: Mapped[list] = mapped_column(JsonType, default=list)
+    created_by: Mapped[str] = mapped_column(String(200))
+    updated_by: Mapped[str] = mapped_column(String(200))
+
+
+class AlertRule(Stamped, Base):
+    """Alert rule on a catalog metric (#565). Evaluated by the API worker; state is derived and kept on the row."""
+    __tablename__ = "alert_rules"
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    metric: Mapped[str] = mapped_column(String(40))
+    group_by: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    filters: Mapped[dict] = mapped_column(JsonType, default=dict)
+    window: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    op: Mapped[str] = mapped_column(String(2))                         # > | >= | < | <=
+    threshold: Mapped[float] = mapped_column(Float)
+    for_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    severity: Mapped[str] = mapped_column(String(10))                  # critical | warning | info
+    no_data: Mapped[str] = mapped_column(String(10), default="ok", server_default=text("'ok'"))   # ok | firing
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
+    state: Mapped[str] = mapped_column(String(10), default="ok", server_default=text("'ok'"))     # ok | pending | firing | nodata | error
+    pending_since: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_labels: Mapped[list] = mapped_column(JsonType, default=list)
+    last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    last_evaluated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_fired_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+
+
+class AlertEvent(Stamped, Base):
+    """Firing/resolved history of an alert rule."""
+    __tablename__ = "alert_events"
+    __table_args__ = (Index("ix_alert_events_rule_time", "rule_id", "created_at"),)
+    rule_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("alert_rules.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(10))                      # firing | resolved
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    labels: Mapped[list] = mapped_column(JsonType, default=list)
+
+
 EXPECTED_TABLES = {"organizations", "org_members", "teams", "team_members", "projects", "workspaces", "members", "membership_invitations", "users", "sessions", "accounts", "api_keys",
                    "score_configs", "annotation_queues", "annotation_queue_items", "prompts", "prompt_labels",
                    "datasets", "dataset_items", "policies", "evaluation_runs", "comparisons", "release_decisions", "audit_log",
                    "github_installations", "github_deliveries", "github_failures", "human_answers",
                    "llm_providers", "llm_model_roles", "notification_channels", "notification_outbox", "github_repositories",
-                   "gateway_models", "gateway_projects", "gateway_keys", "usage_calls"}
+                   "gateway_models", "gateway_projects", "gateway_keys", "usage_calls",
+                   "dashboards", "alert_rules", "alert_events"}

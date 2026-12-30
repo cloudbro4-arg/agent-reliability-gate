@@ -51,8 +51,14 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.state.notify_net = {}      # tests swap resolver/opener here
     # 게이트웨이 관리(#515, #519). 환경 변수가 없으면 configured=False 이고 화면은 켜는 방법만 보인다
     app.state.gateway_admin = LiteLLMAdmin()
+    jobs = []
+    if settings.prometheus_url:       # observability alert rules (#565), evaluated every minute
+        from .. import alerts
+        link = f"{settings.public_origin}/?tab=observability" if settings.public_origin else None
+        query = alerts.http_query(settings.prometheus_url)
+        jobs.append((lambda db: alerts.evaluate_all(db, query, link=link), 60.0))
     app.state.notifier = notify.Worker(app.state.session_factory,
-                                       periodic=lambda db: gateway.check_budgets(db, app.state.gateway_admin))
+                                       periodic=lambda db: gateway.check_budgets(db, app.state.gateway_admin), jobs=jobs)
     if settings.notify_worker:
         app.state.notifier.start()
     # 로그인 brute-force 보호(#126): in-process 슬라이딩 윈도우. 단일 노드 전제, 외부 의존 없음.
@@ -84,6 +90,8 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker[S
     app.include_router(call_router)
     from .member_routes import router as member_router
     app.include_router(member_router)
+    from .obs_routes import router as obs_router
+    app.include_router(obs_router)
 
     @app.get("/metrics", tags=["meta"], include_in_schema=False)
     def metrics(request: Request):

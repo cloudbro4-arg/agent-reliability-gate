@@ -5,7 +5,7 @@ import { ProjectSetup } from './ProjectSetup'
 import { PromptsScreen } from './PromptsScreen'
 import { RepositoriesScreen } from './RepositoriesScreen'
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, api, getToken, setToken, authMe, authLogout, type ComparisonRow, type DatasetRow, type Decision, type DecisionRow, type PolicyRow, type Project, type QueueRow, type QueueItemRow, type RunRow, type ScoreConfigRow, type PanelCatalog, type PanelData } from './api'
+import { ApiError, api, getToken, setToken, authMe, authLogout, type ComparisonRow, type DatasetRow, type Decision, type DecisionRow, type PolicyRow, type Project, type QueueRow, type QueueItemRow, type RunRow, type ScoreConfigRow } from './api'
 import { CasesTable, MetricsTable } from './App'
 import { modelVersionText, promptVersionText } from './format'
 import LoginScreen from './LoginScreen'
@@ -17,6 +17,7 @@ import PolicyScreen from './PolicyScreen'
 import LlmScreen from './LlmScreen'
 import { GatewayScreen } from './GatewayScreen'
 import { MembersScreen } from './MembersScreen'
+import { ObservabilityScreen } from './ObservabilityScreen'
 import NotificationsScreen from './NotificationsScreen'
 import { NewComparisonForm, NewRunForm } from './RunForms'
 import Brand from './Brand'
@@ -779,98 +780,6 @@ export function Dashboard({ slug, onGo }: { slug: string; onGo?: (tab: Tab) => v
 
 // 관측(#96): Grafana 역할을 웹이 흡수한다. ARG API 프록시(/v1/observability/*)로 고정 패널을 받아 SVG 로 그린다.
 // Prometheus 를 직접 보지 않는다(프록시가 인증·경계를 담당). Prometheus 미구성이면 안내만 보여 준다.
-function Observability() {
-  const cat = useAsync<PanelCatalog>(() => api.obsPanels(), [])
-  const [range, setRange] = useState('1h')
-  useEffect(() => { if (cat.data?.default_range) setRange(cat.data.default_range) }, [cat.data])
-  return (
-    <div className="stack">
-      <PageHeader eyebrow="OBSERVABILITY" title="관측" desc="ARG API 요청률·지연·에러율과 게이트 지표(Prometheus, Grafana 없이)."
-        actions={cat.data?.configured && (
-          <label>기간{' '}
-            <select aria-label="기간" value={range} onChange={(e) => setRange(e.target.value)}>
-              {cat.data.ranges.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
-          </label>
-        )} />
-      <Err msg={cat.error} />
-      {cat.data && !cat.data.configured && (
-        <Panel><EmptyLine>관측이 구성되지 않았습니다(배포에서 <code>observability.prometheus.enabled=true</code>로 켜세요).</EmptyLine></Panel>
-      )}
-      {cat.data?.configured && (
-        <div className="panel-grid" aria-label="패널">
-          {cat.data.panels.map((p) => <PanelView key={p.id} id={p.id} range={range} />)}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function PanelView({ id, range }: { id: string; range: string }) {
-  const panel = useAsync<PanelData>(() => api.obsPanel(id, range), [id, range])
-  const d = panel.data
-  return (
-    <div className="card">
-      <h3>{d?.title ?? id}</h3>
-      <Err msg={panel.error} />
-      {d && <Sparklines series={d.series} unit={d.unit} />}
-      {d && d.series.length === 0 && <p className="muted">데이터가 아직 없습니다.</p>}
-    </div>
-  )
-}
-
-// 의존성 없는 최소 SVG 라인차트. 여러 시리즈를 겹쳐 그리고 범례를 단다.
-// 유효한 숫자 포인트만 사용한다(Prometheus 가 빈 구간에 NaN/null 을 주면 좌표가 NaN 이 되어 path 가 깨지므로 방어).
-function Sparklines({ series, unit }: { series: PanelData['series']; unit: string }) {
-  const W = 260, H = 70, PAD = 4
-  // 각 시리즈를 유효 숫자 포인트만 남긴 형태로 정규화
-  const clean = series
-    .map((s) => ({ label: s.label, points: s.points.filter(([t, v]) => Number.isFinite(Number(t)) && Number.isFinite(Number(v))) as [number, number][] }))
-    .filter((s) => s.points.length > 0)
-  const all = clean.flatMap((s) => s.points.map(([, v]) => v))
-  if (all.length === 0) return <p className="muted">데이터 없음</p>
-  const max = Math.max(...all, unit === 'ratio' ? 1 : 0), min = Math.min(...all, 0)
-  const span = max - min || 1
-  // 덱 팔레트 기반 계열색(청록·골드·빨강·초록·블루그레이). 어두운 면(#1b2943) 위에서 모두 대비 5:1 이상.
-  const colors = ['#4bacc6', '#e8a200', '#e57a76', '#3dbb82', '#93a6c2']
-  const line = (pts: [number, number][]) => {
-    const xs = pts.map(([t]) => t), tmin = Math.min(...xs), tmax = Math.max(...xs), trange = tmax - tmin || 1
-    const coord = (t: number, v: number) => {
-      const x = PAD + ((t - tmin) / trange) * (W - 2 * PAD)
-      const y = H - PAD - ((v - min) / span) * (H - 2 * PAD)
-      return [x, y] as const
-    }
-    if (pts.length === 1) {
-      // 점 하나면 선을 못 그리니 가로 기준선을 그린다(NaN 방지 + 시각적 의미)
-      const [, y] = coord(pts[0][0], pts[0][1])
-      return `M${PAD},${y.toFixed(1)} L${(W - PAD).toFixed(1)},${y.toFixed(1)}`
-    }
-    return pts.map(([t, v], i) => {
-      const [x, y] = coord(t, v)
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
-    }).join(' ')
-  }
-  const fmt = (n: number) => unit === 'ratio' ? `${(n * 100).toFixed(1)}%` : unit === 's' ? `${n.toFixed(3)}s` : unit === 'rps' ? `${n.toFixed(2)}/s` : `${n}`
-  return (
-    <>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={`최근 추이, 최대 ${fmt(max)}`} preserveAspectRatio="none">
-        {clean.map((s, i) => (
-          <path key={s.label} d={line(s.points)} fill="none" stroke={colors[i % colors.length]} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-        ))}
-      </svg>
-      <div className="panel-max">최대 {fmt(max)}</div>
-      <div className="panel-legend">
-        {clean.slice(0, 6).map((s, i) => (
-          <span key={s.label} className="lg" title={s.label}>
-            <span className="dot-sw" style={{ background: colors[i % colors.length] }} aria-hidden="true" />
-            <span className="lbl">{s.label}</span>
-          </span>
-        ))}
-      </div>
-    </>
-  )
-}
-
 type Tab = 'members' | 'gateway' | 'repositories' | 'dashboard' | 'datasets' | 'prompts' | 'comparisons' | 'runs' | 'policies' | 'approvals' | 'review' | 'observability' | 'usage' | 'keys' | 'audit' | 'llm' | 'notifications'
 const NAV_ITEMS: [Tab, string][] = [['dashboard', '대시보드'], ['comparisons', '비교·결정'], ['repositories', '저장소'], ['runs', '실행'], ['datasets', '데이터셋'], ['prompts', '프롬프트'], ['policies', '정책'], ['approvals', '승인'], ['review', '사람 검토'], ['observability', '관측'], ['usage', '사용량'], ['gateway', 'AI 키·예산'], ['keys', 'API 키']]
 const MEMBERS_ITEM: [Tab, string] = ['members', '멤버']     // 프로젝트 관리자만(API 도 admin 이상만 허용)
@@ -996,7 +905,7 @@ export default function ApiApp() {
               {tab === 'policies' && <PolicyScreen slug={slug} role={role} />}
               {tab === 'approvals' && <Approvals slug={slug} role={role} />}
               {tab === 'review' && <Review slug={slug} />}
-              {tab === 'observability' && <Observability />}
+              {tab === 'observability' && <ObservabilityScreen admin={isAdmin} />}
               {tab === 'usage' && <UsageScreen slug={slug} />}
               {tab === 'keys' && <ApiKeysScreen />}
               {tab === 'gateway' && <GatewayScreen slug={slug} role={role} />}
