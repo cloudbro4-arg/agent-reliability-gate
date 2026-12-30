@@ -28,7 +28,7 @@ jobs:
     env:
       ENTRY: myapp.classify:run          # 내 함수 `def run(text: str) -> str`
       NOT_APPLICABLE: ""                 # 과제에 해당 없는 지표: safety,evidence,correctness
-      ARG_SPEC: "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.4"
+      ARG_SPEC: "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.5"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with: {ref: "${{ github.event.pull_request.base.sha }}", path: base, persist-credentials: false}
@@ -86,7 +86,7 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      ARG_SPEC: "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.4"
+      ARG_SPEC: "arg-gate @ git+https://github.com/cloudbro4-arg/agent-reliability-gate.git@v0.1.5"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with: {ref: "${{ github.event.pull_request.base.sha }}", path: base, persist-credentials: false}
