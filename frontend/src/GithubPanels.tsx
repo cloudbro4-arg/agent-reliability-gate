@@ -128,7 +128,7 @@ function SetupPr({ slug, repos, platformAdmin }: { slug: string; repos: GithubRe
         </div>
       )}
       {done && <p role="status">{done.created ? 'PR 을 만들었습니다' : '열려 있는 연결 PR 이 있습니다'}: {done.url.startsWith('https://github.com/') ? <a href={done.url} target="_blank" rel="noreferrer">#{done.number}</a> : `#${done.number}`}</p>}
-      {done && !task && <CiKey slug={slug} repo={repos.find((r) => r.id === form.repository_id)?.full_name ?? ''} platformAdmin={platformAdmin} />}
+      {!task && <CiKey key={form.repository_id} slug={slug} repo={repos.find((r) => r.id === form.repository_id)?.full_name ?? ''} platformAdmin={platformAdmin} />}
       {msg && <p role="alert" className="muted">{msg}</p>}
     </Panel>
   )
