@@ -38,7 +38,7 @@ body:
     id: version
     attributes:
       label: 버전
-      description: "`pip show arg-gate` 의 Version 또는 설치한 태그 (예: v0.1.5)"
+      description: "`pip show arg-gate` 의 Version 또는 설치한 태그 (예: v0.1.6)"
     validations:
       required: true
   - type: textarea
